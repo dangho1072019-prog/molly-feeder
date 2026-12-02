@@ -233,6 +233,21 @@
       cursor: pointer;
     }
 
+    button:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+    }
+
+    .empty-schedule {
+      color: #888;
+      text-align: center;
+      padding: 12px 8px;
+      font-size: 13px;
+      background: #f8f9fa;
+      border-radius: 6px;
+      margin-top: 10px;
+    }
+
     #logContent {
       height: 180px;
       overflow: auto;
@@ -389,6 +404,10 @@
     let lastEspState = null;
 
     let feedPending = false;
+    let schedulePending = false;
+    let modePending = false;
+    let statusRefreshing = false;
+    let activityRefreshing = false;
     let loadedOnce = false;
     let lastActivitySeq = 0;
 
@@ -403,7 +422,10 @@
       document.getElementById('clock').textContent =
         new Date().toLocaleTimeString(
           'vi-VN',
-          { hour12: false }
+          {
+            hour12: false,
+            timeZone: 'Asia/Ho_Chi_Minh'
+          }
         );
     }
 
@@ -422,7 +444,10 @@
         '[' +
         new Date().toLocaleTimeString(
           'vi-VN',
-          { hour12: false }
+          {
+            hour12: false,
+            timeZone: 'Asia/Ho_Chi_Minh'
+          }
         ) +
         '] ' + message;
 
@@ -547,8 +572,12 @@
 
       button.disabled =
         feedPending ||
+        modePending ||
         currentMode === 'auto' ||
         espState !== 'ONLINE';
+
+      document.getElementById('btnManual').disabled = modePending;
+      document.getElementById('btnAuto').disabled = modePending;
 
       button.textContent = feedPending
         ? 'ĐANG CHỜ ESP32 XÁC NHẬN...'
@@ -708,6 +737,22 @@
 
       list.textContent = '';
 
+      const addButton = document.querySelector('button.add');
+      addButton.disabled =
+        schedulePending || schedules.length >= 20;
+
+      addButton.textContent =
+        schedules.length >= 20 ? 'Đã đủ 20 giờ' :
+        schedulePending ? 'ĐANG LƯU...' : 'Thêm Giờ';
+
+      if (schedules.length === 0) {
+        const empty = document.createElement('li');
+        empty.className = 'empty-schedule';
+        empty.textContent = 'Chưa có lịch cho ăn nào được thiết lập.';
+        list.appendChild(empty);
+        return;
+      }
+
       for (const time of schedules) {
         const li = document.createElement('li');
         const label = document.createElement('span');
@@ -717,7 +762,8 @@
         const del = document.createElement('button');
 
         del.className = 'delete';
-        del.textContent = 'Xóa';
+        del.textContent = schedulePending ? '...' : 'Xóa';
+        del.disabled = schedulePending;
 
         del.onclick = () => removeSchedule(time);
 
@@ -729,6 +775,11 @@
     // ================= CHUYEN CHE DO =================
 
     async function setMode(mode) {
+      if (modePending) return;
+
+      modePending = true;
+      updateModeUI(currentMode);
+
       try {
         const data = await api('/api/mode', {
           method: 'POST',
@@ -745,16 +796,20 @@
         updateModeUI(data.mode);
 
         addLog(
-          'Đã chuyển sang ' +
+          'Đã lưu chế độ ' +
           (
             data.mode === 'AUTO'
               ? 'TỰ ĐỘNG'
               : 'THỦ CÔNG'
-          ) + '.'
+          ) + ' lên Cloud.'
         );
       }
       catch (error) {
         addLog('❌ ' + error.message);
+      }
+      finally {
+        modePending = false;
+        updateModeUI(currentMode);
       }
     }
 
@@ -799,14 +854,28 @@
     // ================= THEM LICH =================
 
     async function addSchedule() {
-      const time = document.getElementById(
-        'timeInput'
-      ).value;
+      if (schedulePending) return;
+
+      const input = document.getElementById('timeInput');
+      const time = input.value;
 
       if (!time) {
         addLog('Vui lòng chọn giờ.');
         return;
       }
+
+      if (schedules.includes(time)) {
+        addLog('Giờ này đã có trong danh sách.');
+        return;
+      }
+
+      if (schedules.length >= 20) {
+        addLog('Danh sách đã đủ tối đa 20 giờ.');
+        return;
+      }
+
+      schedulePending = true;
+      updateScheduleUI();
 
       try {
         const result = await api(
@@ -823,22 +892,32 @@
         );
 
         schedules = result.schedules;
+        input.value = '';
         updateScheduleUI();
 
         addLog(
           '✅ Đã lưu lịch ' +
           time +
-          ' lên Cloud.'
+          ' lên Cloud. Server đã gửi danh sách lịch mới đến ESP32 qua MQTT.'
         );
       }
       catch (error) {
         addLog('❌ ' + error.message);
+      }
+      finally {
+        schedulePending = false;
+        updateScheduleUI();
       }
     }
 
     // ================= XOA LICH =================
 
     async function removeSchedule(time) {
+      if (schedulePending) return;
+
+      schedulePending = true;
+      updateScheduleUI();
+
       try {
         const result = await api(
           '/api/schedules/' +
@@ -851,11 +930,16 @@
 
         addLog(
           '✅ Đã xóa lịch ' +
-          time + '.'
+          time +
+          ' khỏi Cloud. Server đã gửi danh sách mới đến ESP32 qua MQTT.'
         );
       }
       catch (error) {
         addLog('❌ ' + error.message);
+      }
+      finally {
+        schedulePending = false;
+        updateScheduleUI();
       }
     }
 
@@ -897,6 +981,9 @@
     // ================= CAP NHAT TRANG THAI =================
 
     async function refreshStatus() {
+      if (statusRefreshing) return;
+      statusRefreshing = true;
+
       try {
         const data = await api('/api/status');
 
@@ -917,8 +1004,9 @@
         document.getElementById(
           'revisionState'
         ).textContent =
-          '☁️ Lịch lưu trên Upstash Redis • ' +
-          'Phiên bản: ' + data.revision;
+          '☁️ Upstash Redis • ' +
+          (Array.isArray(data.schedules) ? data.schedules.length : 0) +
+          '/20 lịch • Phiên bản: ' + data.revision;
 
         if (
           data.mode &&
@@ -1015,11 +1103,17 @@
         espState = 'UNKNOWN';
         updateModeUI(currentMode);
       }
+      finally {
+        statusRefreshing = false;
+      }
     }
 
     // ================= CAP NHAT NHAT KY =================
 
     async function refreshActivity() {
+      if (activityRefreshing) return;
+      activityRefreshing = true;
+
       try {
         const data = await api(
           '/api/activity?after=' + lastActivitySeq
@@ -1059,6 +1153,9 @@
       }
       catch {
         // Thu lai trong chu ky tiep theo.
+      }
+      finally {
+        activityRefreshing = false;
       }
     }
 
