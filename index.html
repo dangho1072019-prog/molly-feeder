@@ -256,6 +256,14 @@
       gap: 8px;
     }
 
+    #historyContent { max-height: 360px; overflow: auto; }
+    .history-item { background: white; border: 1px solid #ffe2e9; border-radius: 8px; padding: 10px; margin: 8px 0; font-size: 13px; line-height: 1.5; }
+    .history-item strong { display: block; }
+    .history-ok { color: #167336; }
+    .history-error { color: #a11c20; }
+    .history-meta { color: #666; }
+    .history-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .history-controls select { padding: 6px; border: 1px solid #ccc; border-radius: 5px; }
     .log-item {
       padding: 8px 10px;
       background: #ffeaa7;
@@ -379,6 +387,21 @@
       </div>
 
       <ul id="scheduleList"></ul>
+    </section>
+
+    <!-- LICH SU CHO AN LUU BEN VUNG -->
+    <section class="box">
+      <h3>🗂 Lịch Sử Cho Ăn (lưu trên Cloud)</h3>
+      <div class="history-controls">
+        <select id="historyLimit" aria-label="Số bản ghi hiển thị">
+          <option value="100">100 bản ghi mới đồng bộ</option>
+          <option value="500">Tất cả (tối đa 500)</option>
+        </select>
+        <button type="button" class="add" id="historyRefresh">Cập nhật</button>
+      </div>
+      <p id="historyState" class="hint" role="status">Đang tải lịch sử...</p>
+      <div id="historyContent"></div>
+      <p class="hint">Thời gian thực hiện lấy từ ESP32 (UTC+7). DONE nghĩa là đã phát đủ lệnh bước, không xác nhận lượng thức ăn thực tế.</p>
     </section>
 
     <!-- NHAT KY -->
@@ -898,7 +921,7 @@
         addLog(
           '✅ Đã lưu lịch ' +
           time +
-          ' lên Cloud. Server đã gửi danh sách lịch mới đến ESP32 qua MQTT.'
+          ' lên Cloud. ' + (result.mqttConnected ? 'Đang đồng bộ MQTT; chưa có ACK lịch.' : 'MQTT mất kết nối; sẽ đồng bộ lại.')
         );
       }
       catch (error) {
@@ -931,7 +954,7 @@
         addLog(
           '✅ Đã xóa lịch ' +
           time +
-          ' khỏi Cloud. Server đã gửi danh sách mới đến ESP32 qua MQTT.'
+          ' khỏi Cloud. ' + (result.mqttConnected ? 'Đang đồng bộ MQTT; chưa có ACK lịch.' : 'MQTT mất kết nối; sẽ đồng bộ lại.')
         );
       }
       catch (error) {
@@ -1159,6 +1182,69 @@
       }
     }
 
+    // ================= LICH SU CHO AN CLOUD =================
+    let historyRefreshing = false;
+    const historyTime = value => {
+      if (!value || !Number.isFinite(Date.parse(value))) return 'Không xác định';
+      return new Date(value).toLocaleString('vi-VN', {
+        timeZone: 'Asia/Ho_Chi_Minh', hour12: false
+      });
+    };
+    const historyNumber = (value, decimals = 2) =>
+      typeof value === 'number' && Number.isFinite(value) ? value.toFixed(decimals) : '--';
+
+    async function refreshHistory() {
+      if (historyRefreshing) return;
+      historyRefreshing = true;
+      const state = document.getElementById('historyState');
+      const list = document.getElementById('historyContent');
+      const button = document.getElementById('historyRefresh');
+      const select = document.getElementById('historyLimit');
+      button.disabled = true;
+      select.disabled = true;
+      try {
+        const data = await api('/api/feeding-history?limit=' + select.value, {
+          signal: AbortSignal.timeout(12000)
+        });
+        if (!Array.isArray(data.events)) throw new Error('Dữ liệu lịch sử không hợp lệ.');
+        const sorted = [...data.events].sort((a,b) =>
+          Date.parse(b.occurredAt || b.receivedAt) - Date.parse(a.occurredAt || a.receivedAt));
+        const fragment = document.createDocumentFragment();
+        for (const e of sorted) {
+          const item = document.createElement('div');
+          item.className = 'history-item';
+          const title = document.createElement('strong');
+          title.className = e.status === 'DONE' ? 'history-ok' : 'history-error';
+          title.textContent = (e.status === 'DONE' ? '✓ Đã phát đủ lệnh bước' : '⚠ Không hoàn thành') +
+            ' • ' + ({WEB:'Web/App qua MQTT',BUTTON:'Nút nhấn',AUTO:'Lịch tự động'}[e.source] || e.source);
+          const time = document.createElement('div');
+          time.textContent = 'Thực hiện: ' + historyTime(e.occurredAt);
+          const motor = document.createElement('div');
+          motor.className = 'history-meta';
+          motor.textContent = 'ACS712: ' + historyNumber(e.current_mA) + ' mA • Rolling MAX: ' +
+            historyNumber(e.rolling_max_mA) + ' mA • ' + e.motorState;
+          const detail = document.createElement('div');
+          detail.className = 'history-meta';
+          detail.textContent = 'Nguồn: ' + historyNumber(typeof e.vcc_mV === 'number' ? e.vcc_mV / 1000 : null, 3) +
+            ' V • Số bước: ' + e.steps;
+          const sync = document.createElement('div');
+          sync.className = 'history-meta';
+          sync.textContent = (e.offline ? 'Ghi khi mất kết nối • ' : '') + 'Cloud đã lưu: ' + historyTime(e.receivedAt);
+          item.append(title, time, motor, detail, sync);
+          fragment.appendChild(item);
+        }
+        list.replaceChildren(fragment);
+        state.textContent = sorted.length ? 'Đã tải ' + sorted.length + ' bản ghi • Cập nhật: ' + historyTime(new Date().toISOString()) :
+          'Chưa có lịch sử. Dữ liệu được ghi từ khi nạp firmware mới.';
+      } catch (err) {
+        state.textContent = '⚠ ' + err.message + ' (giữ dữ liệu hiển thị trước đó nếu có)';
+      } finally {
+        historyRefreshing = false;
+        button.disabled = false;
+        select.disabled = false;
+      }
+    }
+
     // ================= KHOI DONG WEB =================
 
     updateClock();
@@ -1166,6 +1252,10 @@
 
     refreshStatus();
     refreshActivity();
+    document.getElementById('historyRefresh').addEventListener('click', refreshHistory);
+    document.getElementById('historyLimit').addEventListener('change', refreshHistory);
+    refreshHistory();
+    setInterval(refreshHistory, 15000);
 
     setInterval(updateClock, 1000);
 
