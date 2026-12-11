@@ -47,7 +47,9 @@ const TOPIC = {
   food: `${MQTT_PREFIX}/food_level`,
   mode: `${MQTT_PREFIX}/mode`,
   setTime: `${MQTT_PREFIX}/set_time`,
-  schedules: `${MQTT_PREFIX}/schedules`
+  schedules: `${MQTT_PREFIX}/schedules`,
+  history: `${MQTT_PREFIX}/history/event`,
+  historyAck: `${MQTT_PREFIX}/history/ack`
 };
 
 // ================= EXPRESS =================
@@ -148,6 +150,82 @@ async function redisCommand(...parts) {
   }
 
   return payload.result;
+}
+
+// ================= LICH SU CHO AN BEN VUNG =================
+const HISTORY_LIMIT = 500;
+const HISTORY_KEYS = [
+  `becamolly:{${MQTT_PREFIX}:feeding-history}:data:v2`,
+  `becamolly:{${MQTT_PREFIX}:feeding-history}:order:v2`
+];
+const historyProcessing = new Set();
+const HISTORY_SAVE = `
+local existing = redis.call('HGET', KEYS[1], ARGV[1])
+if existing then
+  if cjson.decode(existing).raw == ARGV[2] then return 1 else return -1 end
+end
+redis.call('HSET', KEYS[1], ARGV[1], cjson.encode({raw=ARGV[2], receivedAt=ARGV[5]}))
+redis.call('ZADD', KEYS[2], ARGV[3], ARGV[1])
+local extra = redis.call('ZCARD', KEYS[2]) - tonumber(ARGV[4])
+if extra > 0 then
+  local old = redis.call('ZRANGE', KEYS[2], 0, extra-1)
+  for _, id in ipairs(old) do
+    redis.call('HDEL', KEYS[1], id)
+    redis.call('ZREM', KEYS[2], id)
+  end
+end
+return 1`;
+
+// One atomic read avoids races between history retention and reading.
+const HISTORY_READ = `
+local ids = redis.call('ZREVRANGE', KEYS[2], 0, tonumber(ARGV[1])-1)
+local rows = {}
+for _, id in ipairs(ids) do
+  local row = redis.call('HGET', KEYS[1], id)
+  if row then table.insert(rows, row) end
+end
+return rows`;
+
+function validateHistory(raw) {
+  if (Buffer.byteLength(raw) > 700) throw Error('history payload too large');
+  const e = JSON.parse(raw);
+  const states = ['NORMAL','WATCH','HIGH_CURRENT_RISK','BENCH_TEST','SENSOR_FAULT','ROTATION_TIMEOUT','BUSY'];
+  if (!e || typeof e !== 'object' || Array.isArray(e) ||
+      typeof e.id !== 'string' || !/^[a-f0-9]{32}$/.test(e.id) ||
+      typeof e.commandId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(e.commandId) ||
+      !['WEB','BUTTON','AUTO'].includes(e.source) || !['DONE','ERROR'].includes(e.status) ||
+      typeof e.offline !== 'boolean' || !states.includes(e.motorState) ||
+      !['current_mA','rolling_max_mA','vcc_mV'].every(k => e[k] === null || Number.isFinite(e[k])) ||
+      !Number.isInteger(e.steps) || e.steps < 0 || e.steps > 100000 ||
+      !(e.occurredAt === null || (typeof e.occurredAt === 'string' &&
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+07:00$/.test(e.occurredAt) &&
+        Number.isFinite(Date.parse(e.occurredAt))))) throw Error('invalid history event');
+  return e;
+}
+
+async function receiveHistory(raw) {
+  let id;
+  try {
+    const e = validateHistory(raw);
+    if (historyProcessing.has(e.id)) return;
+    id = e.id;
+    historyProcessing.add(id);
+    const received = new Date();
+    const saved = await redisCommand('EVAL', HISTORY_SAVE, 2, ...HISTORY_KEYS,
+      id, raw, received.getTime(), HISTORY_LIMIT, received.toISOString());
+    if (Number(saved) !== 1) throw Error('history event ID conflict');
+    // ACK at application level, not just broker acknowledgement.
+    if (client && client.connected) {
+      client.publish(TOPIC.historyAck, id, {qos: 1, retain: false}, err => {
+        if (err) console.error('HISTORY ACK ERROR:', err.message);
+      });
+    }
+    console.log('HISTORY SAVED / ACK:', id);
+  } catch (err) {
+    console.error('HISTORY NOT ACKNOWLEDGED:', err.message);
+  } finally {
+    if (id) historyProcessing.delete(id);
+  }
 }
 
 // ================= DONG BO ESP32 =================
@@ -294,6 +372,11 @@ function syncEspStatusEvent() {
 
 function onMqttMessage(topic, raw, packet) {
   const text = raw.toString().trim();
+
+  if (topic === TOPIC.history) {
+    if (!(packet && packet.retain)) void receiveHistory(text);
+    return;
+  }
 
   // ----- ESP32 ONLINE / OFFLINE -----
 
@@ -610,6 +693,22 @@ app.get('/api/activity', (req, res) => {
     events:
       activities.filter(x => x.seq > after)
   });
+});
+
+// Read the latest 100 synchronised records; Redis retains 500.
+app.get('/api/feeding-history', async (req, res) => {
+  try {
+    const limit = Math.max(1, Math.min(HISTORY_LIMIT, Number.parseInt(req.query.limit, 10) || 100));
+    const rows = await redisCommand('EVAL', HISTORY_READ, 2, ...HISTORY_KEYS, limit);
+    const events = rows.map(row => {
+      const stored = typeof row === 'string' ? JSON.parse(row) : row;
+      return {...validateHistory(stored.raw), receivedAt: stored.receivedAt};
+    });
+    res.json({events, retention: HISTORY_LIMIT});
+  } catch (err) {
+    console.error('HISTORY READ ERROR:', err.message);
+    res.status(503).json({ok: false, message: 'Không đọc được lịch sử cho ăn từ Redis.'});
+  }
 });
 
 // ================= THEM LICH =================
@@ -978,7 +1077,8 @@ async function start() {
         TOPIC.setTime,
         TOPIC.result,
         TOPIC.motor,
-        TOPIC.device
+        TOPIC.device,
+        TOPIC.history
       ],
       { qos: 1 },
       err => {
