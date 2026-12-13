@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quản Lý Bể Cá Molly</title>
+<title>Quản Lý Bể Cá Molly </title>
 
 <style>
 * {
@@ -37,6 +37,13 @@ h1 {
 h3 {
   margin-top: 0;
   font-size: 16px;
+}
+
+.version {
+  text-align: center;
+  color: #999;
+  font-size: 12px;
+  margin: 6px 0;
 }
 
 #clock {
@@ -140,6 +147,7 @@ h3 {
 .hint {
   color: #777;
   font-size: 12px;
+  line-height: 1.5;
   margin: 9px 0 0;
 }
 
@@ -309,6 +317,91 @@ button:disabled {
   font-size: 13px;
   border-radius: 8px;
 }
+
+/* ================= V3.2 FAULT UI ================= */
+
+.fault-detail {
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-line;
+  margin: 12px 0;
+}
+
+.fault-buttons {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.fault-btn {
+  display: block;
+  width: 100%;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: white;
+  cursor: pointer;
+}
+
+.mute-btn {
+  background: #6c757d;
+}
+
+.retry-btn {
+  background: #e67e22;
+}
+
+.reset-btn {
+  background: #218838;
+}
+
+.close-btn {
+  background: #eee;
+  color: #444;
+}
+
+dialog {
+  width: min(92vw, 420px);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 22px;
+  border: 2px solid #dc3545;
+  border-radius: 16px;
+  background: white;
+  color: #444;
+  box-shadow: 0 12px 40px #0004;
+}
+
+dialog::backdrop {
+  background: rgba(0,0,0,.6);
+}
+
+dialog h2 {
+  color: #c52230;
+  text-align: center;
+  font-size: 21px;
+  margin: 0 0 15px;
+}
+
+.popup-icon {
+  text-align: center;
+  font-size: 42px;
+}
+
+#faultMessage,
+#popupMessage {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #555;
+}
+
+@media (max-width: 400px) {
+  .container {
+    padding: 16px;
+  }
+}
 </style>
 </head>
 
@@ -317,25 +410,22 @@ button:disabled {
 <main class="container">
 
   <h1>Bể Cá Molly 🐠</h1>
+  <div class="version">Smart Fault Management</div>
 
   <div id="clock">--:--:--</div>
-
   <div id="connectionState" class="cloud-info">
     Đang kết nối Cloud...
   </div>
-
   <div id="revisionState" class="cloud-info">
     Đang tải lịch từ Upstash Redis...
   </div>
-
-  <div id="espStatus" class="status" role="status">
+  <div id="espStatus" class="status">
     Đang kiểm tra kết nối ESP32...
   </div>
 
   <!-- MUC THUC AN -->
 
   <section class="box">
-
     <h3>📊 Lượng Thức Ăn Còn Lại</h3>
 
     <div class="progress">
@@ -345,37 +435,30 @@ button:disabled {
     <div id="warningText">
       ⚠️ Thức ăn còn 25% trở xuống!
     </div>
-
   </section>
 
   <!-- ACS712 -->
 
   <section class="box">
-
     <h3>⚙️ Giám Sát Dòng Động Cơ</h3>
 
     <div class="grid">
-
       <div class="metric">
         <small>Dòng trung bình</small>
         <span id="motorAverage">-- mA</span>
       </div>
-
       <div class="metric">
         <small>Rolling MAX (16 mẫu)</small>
         <span id="motorRolling">-- mA</span>
       </div>
-
       <div class="metric">
         <small>Điện áp nguồn</small>
         <span id="motorVoltage">-- V</span>
       </div>
-
       <div class="metric">
-        <small>Ngưỡng cảnh báo</small>
+        <small>Ngưỡng bảo vệ</small>
         <span id="motorThreshold">280 mA</span>
       </div>
-
     </div>
 
     <div id="motorState" class="status">
@@ -385,28 +468,57 @@ button:disabled {
     <p id="motorAge" class="hint">
       Lần đo gần nhất: --:--
     </p>
+  </section>
 
+  <!-- QUAN LY SU CO -->
+
+  <section class="box">
+    <h3>🛡️ Quản Lý Sự Cố Động Cơ</h3>
+
+    <div id="faultStatus" class="status" role="status">
+      Đang xác nhận trạng thái bảo vệ...
+    </div>
+
+    <div id="faultDetail" class="fault-detail"></div>
+
+    <div class="fault-buttons">
+      <button class="fault-btn mute-btn"
+        data-fault-action="MUTE" disabled>
+        Tắt cảnh báo LCD
+      </button>
+
+      <button class="fault-btn retry-btn"
+        data-fault-action="RETRY" disabled>
+        Thử lại động cơ (1/1)
+      </button>
+
+      <button class="fault-btn reset-btn"
+        data-fault-action="RESET" disabled>
+        Xác nhận đã xử lý sự cố
+      </button>
+    </div>
+
+    <p id="faultMessage" role="status"></p>
+
+    <p class="hint">
+      Tắt cảnh báo LCD không mở khóa động cơ.
+      Chỉ được thử lại một lần cho mỗi sự cố dòng cao.
+      Xác nhận đã xử lý chỉ khi phần cứng đã được kiểm tra.
+    </p>
   </section>
 
   <!-- CHE DO -->
 
   <div class="mode">
-
     <button id="btnManual"
       class="active"
       onclick="setMode('manual')">
-
       🖐 THỦ CÔNG
-
     </button>
 
-    <button id="btnAuto"
-      onclick="setMode('auto')">
-
+    <button id="btnAuto" onclick="setMode('auto')">
       ⏳ TỰ ĐỘNG
-
     </button>
-
   </div>
 
   <button id="btnFeedNow" onclick="feedFish()" disabled>
@@ -416,7 +528,6 @@ button:disabled {
   <!-- LICH HEN -->
 
   <section class="box">
-
     <h3>⏰ Lịch Cho Ăn Tự Động</h3>
 
     <div id="scheduleSync" class="status">
@@ -424,35 +535,28 @@ button:disabled {
     </div>
 
     <div class="schedule-controls">
-
       <input type="time" id="timeInput">
 
       <button class="add" id="btnAddSchedule"
         onclick="addSchedule()">
-
         Thêm Giờ
-
       </button>
-
     </div>
 
     <ul id="scheduleList"></ul>
 
     <p class="hint">
       Tối đa 20 lịch. Có thể thêm hoặc xóa lịch trực tiếp
-      bằng keypad trên thiết bị Molly.
+      bằng keypad, kể cả khi mất Wi-Fi.
     </p>
-
   </section>
 
   <!-- LICH SU -->
 
   <section class="box">
-
-    <h3>🗂 Lịch Sử Cho Ăn (lưu trên Cloud)</h3>
+    <h3>🗂 Lịch Sử Cho Ăn</h3>
 
     <div class="history-controls">
-
       <select id="historyLimit">
         <option value="100">100 bản ghi mới đồng bộ</option>
         <option value="500">Tất cả (tối đa 500)</option>
@@ -461,7 +565,6 @@ button:disabled {
       <button type="button" class="add" id="historyRefresh">
         Cập nhật
       </button>
-
     </div>
 
     <p id="historyState" class="hint" role="status">
@@ -471,34 +574,69 @@ button:disabled {
     <div id="historyContent"></div>
 
     <p class="hint">
-      Thời gian thực hiện lấy từ ESP32 (UTC+7).
-      DONE nghĩa là đã phát đủ lệnh bước,
+      Dữ liệu lưu trên Upstash Redis. Thời gian ESP32 UTC+7.
+      DONE nghĩa là đã phát đủ lệnh bước yêu cầu,
       không xác nhận lượng thức ăn thực tế.
     </p>
-
   </section>
 
   <!-- NHAT KY -->
 
   <section class="box">
-
     <h3>📋 Nhật Ký Hoạt Động</h3>
 
     <div id="logContent">
-
       <div class="log-item">
-        Hệ thống đã mở giao diện Molly.
+        Hệ thống đã mở giao diện Molly V3.2.
       </div>
-
     </div>
-
   </section>
 
 </main>
 
-<script>
+<!-- POPUP CANH BAO -->
 
-// ================= BIEN WEB =================
+<dialog id="faultDialog" aria-labelledby="popupTitle">
+
+  <div class="popup-icon">⚠️</div>
+
+  <h2 id="popupTitle">CẢNH BÁO ĐỘNG CƠ</h2>
+
+  <div id="popupDetail" class="fault-detail"></div>
+
+  <p class="hint">
+    Động cơ đã được khóa để bảo vệ hệ thống.
+    Cần kiểm tra cơ cấu chia thức ăn.
+  </p>
+
+  <div class="fault-buttons">
+
+    <button class="fault-btn mute-btn"
+      data-fault-action="MUTE" disabled>
+      Tắt cảnh báo LCD
+    </button>
+
+    <button class="fault-btn retry-btn"
+      data-fault-action="RETRY" disabled>
+      Thử lại động cơ (1/1)
+    </button>
+
+    <button class="fault-btn reset-btn"
+      data-fault-action="RESET" disabled>
+      Xác nhận đã xử lý sự cố
+    </button>
+
+    <button class="fault-btn close-btn" id="closePopup">
+      Đóng thông báo
+    </button>
+
+  </div>
+
+  <p id="popupMessage" role="status"></p>
+
+</dialog>
+
+<script>
 
 const $ = id => document.getElementById(id);
 
@@ -523,14 +661,29 @@ let managerPin = sessionStorage.getItem('mollyPin') || '';
 
 const shownFeedIds = new Set();
 
+let currentFault = null;
+let faultConfigured = false;
+let faultFresh = false;
+let faultPending = false;
+let faultBusy = false;
+
+let shownFaultKey =
+  sessionStorage.getItem('mollyFaultShown') || '';
+
+const faultNames = {
+  HIGH_CURRENT_RISK: 'Dòng điện cao – nguy cơ kẹt cơ cấu',
+  WATCH: 'Dòng điện chưa trở về mức bình thường',
+  SENSOR_FAULT: 'Lỗi cảm biến dòng điện',
+  ROTATION_TIMEOUT: 'Hết thời gian phát lệnh bước',
+  IN_PROGRESS: 'Lần quay trước bị gián đoạn',
+  NVS_ERROR: 'Lỗi bộ nhớ NVS'
+};
+
 function clockText() {
-  return new Date().toLocaleTimeString(
-    'vi-VN',
-    {
-      hour12: false,
-      timeZone: 'Asia/Ho_Chi_Minh'
-    }
-  );
+  return new Date().toLocaleTimeString('vi-VN', {
+    hour12: false,
+    timeZone: 'Asia/Ho_Chi_Minh'
+  });
 }
 
 function updateClock() {
@@ -540,7 +693,6 @@ function updateClock() {
 // ================= NHAT KY =================
 
 function addLog(message) {
-
   const box = $('logContent');
   const item = document.createElement('div');
 
@@ -558,16 +710,11 @@ function addLog(message) {
 // ================= API =================
 
 async function api(url, options = {}) {
-
-  const isWrite =
-    options.method &&
+  const isWrite = options.method &&
     options.method.toUpperCase() !== 'GET';
 
   for (let i = 0; i < 2; i++) {
-
-    const headers = {
-      ...(options.headers || {})
-    };
+    const headers = { ...(options.headers || {}) };
 
     if (isWrite && managerPin) {
       headers['X-Molly-Pin'] = managerPin;
@@ -576,32 +723,20 @@ async function api(url, options = {}) {
     let response;
 
     try {
-
       response = await fetch(url, {
-        ...options,
-        headers,
-        cache: 'no-store'
+        ...options, headers, cache: 'no-store'
       });
-
     } catch {
       throw new Error('Không kết nối được Web Server.');
     }
 
-    if (
-      response.status === 401 &&
-      isWrite &&
-      i === 0
-    ) {
-
+    if (response.status === 401 && isWrite && i === 0) {
       const pin = prompt('Nhập mã PIN điều khiển Molly:');
 
-      if (pin === null) {
-        throw new Error('Đã hủy nhập PIN.');
-      }
+      if (pin === null) throw new Error('Đã hủy nhập PIN.');
 
       managerPin = pin;
       sessionStorage.setItem('mollyPin', pin);
-
       continue;
     }
 
@@ -614,15 +749,11 @@ async function api(url, options = {}) {
     }
 
     if (!response.ok || result.ok === false) {
-
       if (response.status === 401) {
         managerPin = '';
         sessionStorage.removeItem('mollyPin');
       }
-
-      throw new Error(
-        result.message || 'Thao tác không thành công.'
-      );
+      throw new Error(result.message || 'Thao tác không thành công.');
     }
 
     return result;
@@ -631,19 +762,208 @@ async function api(url, options = {}) {
   throw new Error('Không xác thực được PIN.');
 }
 
+// ================= FAULT V3.2 =================
+
+function motorLocked() {
+  return !!currentFault && currentFault.reason !== '-';
+}
+
+function faultBlocksFeed() {
+  return motorLocked() || faultBusy || faultPending ||
+    (faultConfigured && !faultFresh);
+}
+
+function faultMessage(message) {
+  $('faultMessage').textContent = message;
+  $('popupMessage').textContent = message;
+}
+
+function renderFault() {
+  const f = currentFault;
+  const locked = motorLocked();
+  const status = $('faultStatus');
+
+  if (!faultConfigured) {
+    status.className = 'status watch';
+    status.textContent = 'Chưa cấu hình bảo mật V3.2.';
+
+  } else if (!faultFresh) {
+    status.className = 'status watch';
+    status.textContent = locked
+      ? 'Trạng thái cuối: ĐÃ KHÓA. Chưa có dữ liệu mới.'
+      : 'Chưa xác nhận được trạng thái động cơ.';
+
+  } else if (locked) {
+    status.className = 'status warning';
+    status.textContent = '🔒 ĐÃ KHÓA CHỨC NĂNG CHO ĂN';
+
+  } else {
+    status.className = 'status normal';
+    status.textContent = '✓ ĐÃ MỞ KHÓA – Sẵn sàng vận hành';
+  }
+
+  let detail = '';
+
+  if (locked) {
+    const remaining = f.used ? '0/1'
+      : f.canRetry ? '1/1' : 'Không đủ điều kiện';
+
+    detail =
+      'Nguyên nhân: ' + (faultNames[f.reason] || f.reason) +
+      '\nRolling MAX: ' + Number(f.peak).toFixed(2) + ' mA' +
+      '\nLệnh bước đã phát: ' + f.steps + '/256' +
+      '\nLCD: ' + (f.muted ? 'Đã ngừng nhấp nháy' : 'Đang cảnh báo') +
+      '\nLượt thử còn lại: ' + remaining;
+
+    if (f.used) {
+      detail += '\nĐã hết lượt thử. Cần kiểm tra phần cứng.';
+    }
+  }
+
+  if (faultPending || faultBusy) {
+    detail += '\nĐang chờ ESP32 xác nhận...';
+  }
+
+  $('faultDetail').textContent = detail;
+  $('popupDetail').textContent = detail;
+
+  document.querySelectorAll('[data-fault-action]').forEach(button => {
+    const action = button.dataset.faultAction;
+
+    let disabled =
+      !faultConfigured ||
+      !faultFresh ||
+      !locked ||
+      faultBusy ||
+      faultPending;
+
+    if (f) {
+      if (action === 'MUTE' && f.muted) disabled = true;
+      if (action === 'RETRY' && !f.canRetry) disabled = true;
+      if (action === 'RESET' &&
+          ['NVS_ERROR', 'IN_PROGRESS'].includes(f.reason)) {
+        disabled = true;
+      }
+    }
+
+    button.disabled = disabled;
+
+    if (action === 'RETRY') {
+      button.textContent = f?.used
+        ? 'Thử lại động cơ (0/1)'
+        : 'Thử lại động cơ (1/1)';
+    }
+  });
+
+  const dialog = $('faultDialog');
+
+  if (faultFresh && locked && f.id !== '-') {
+    const key = f.id + '|' + f.reason + '|' + Number(f.used);
+
+    if (key !== shownFaultKey) {
+      shownFaultKey = key;
+      sessionStorage.setItem('mollyFaultShown', key);
+
+      $('popupTitle').textContent = f.used
+        ? '⚠️ KHÔI PHỤC THẤT BẠI'
+        : '⚠️ CẢNH BÁO ĐỘNG CƠ';
+
+      if (!dialog.open) dialog.showModal();
+
+      addLog(f.used
+        ? '⚠️ Đã hết lượt thử lại động cơ.'
+        : '⚠️ Động cơ đã bị khóa để bảo vệ.');
+    }
+  } else if (faultFresh && !locked) {
+    if (dialog.open) dialog.close();
+  }
+
+  updateModeUI(currentMode);
+}
+
+async function executeFaultAction(action) {
+  if (
+    !faultConfigured ||
+    !faultFresh ||
+    !motorLocked() ||
+    faultBusy ||
+    faultPending
+  ) return;
+
+  const f = currentFault;
+
+  if (action === 'RETRY') {
+    if (!f.canRetry) return;
+
+    const accepted = confirm(
+      'Chỉ được thử lại một lần.\n\n' +
+      'Động cơ sẽ phát số lệnh bước còn lại. ' +
+      'Không có cảm biến vị trí nên không bảo đảm lượng thức ăn thực tế.\n\n' +
+      'Bạn có muốn thử lại không?'
+    );
+
+    if (!accepted) return;
+  }
+
+  if (action === 'RESET') {
+    const accepted = confirm(
+      'XÁC NHẬN ĐÃ XỬ LÝ SỰ CỐ\n\n' +
+      'Bạn hoặc người tại chỗ đã ngắt điện động cơ, ' +
+      'kiểm tra cơ cấu, xử lý hết kẹt và lắp lại an toàn?\n\n' +
+      'Sau khi xác nhận, lịch AUTO có thể tiếp tục hoạt động.'
+    );
+
+    if (!accepted) return;
+  }
+
+  faultBusy = true;
+  faultMessage('Đang gửi yêu cầu...');
+  renderFault();
+
+  try {
+    const result = await api('/api/fault', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action,
+        id: f.id,
+        nonce: f.nonce,
+        confirmed: true
+      })
+    });
+
+    faultPending = true;
+    faultMessage(result.message);
+    addLog(result.message);
+
+  } catch (err) {
+    faultMessage('⚠️ ' + err.message);
+
+  } finally {
+    faultBusy = false;
+    renderFault();
+    refreshStatus();
+    refreshHistory();
+  }
+}
+
+document.querySelectorAll('[data-fault-action]').forEach(button => {
+  button.addEventListener('click', () =>
+    executeFaultAction(button.dataset.faultAction)
+  );
+});
+
+$('closePopup').addEventListener('click', () => {
+  $('faultDialog').close();
+});
+
 // ================= CHE DO =================
 
 function updateModeUI(mode) {
-
   currentMode = mode.toLowerCase();
 
-  $('btnManual').classList.toggle(
-    'active', currentMode === 'manual'
-  );
-
-  $('btnAuto').classList.toggle(
-    'active', currentMode === 'auto'
-  );
+  $('btnManual').classList.toggle('active', currentMode === 'manual');
+  $('btnAuto').classList.toggle('active', currentMode === 'auto');
 
   $('btnManual').disabled = modePending;
   $('btnAuto').disabled = modePending;
@@ -653,42 +973,41 @@ function updateModeUI(mode) {
   button.disabled =
     feedPending ||
     modePending ||
+    faultBlocksFeed() ||
     currentMode === 'auto' ||
     espState !== 'ONLINE';
 
   button.textContent = feedPending
-    ? 'ĐANG CHỜ ESP32 XÁC NHẬN...'
-    : currentMode === 'auto'
-      ? 'ĐANG Ở CHẾ ĐỘ TỰ ĐỘNG'
-      : espState !== 'ONLINE'
-        ? 'ESP32 CHƯA TRỰC TUYẾN'
-        : 'CHO ĂN NGAY';
+    ? 'ĐANG CHỜ ESP32...'
+    : espState !== 'ONLINE'
+      ? 'ESP32 CHƯA TRỰC TUYẾN'
+      : motorLocked()
+        ? 'ĐỘNG CƠ ĐANG KHÓA'
+        : faultBlocksFeed()
+          ? 'ĐANG XÁC NHẬN TRẠNG THÁI'
+          : currentMode === 'auto'
+            ? 'ĐANG Ở CHẾ ĐỘ TỰ ĐỘNG'
+            : 'CHO ĂN NGAY';
 }
 
 async function setMode(mode) {
-
   if (modePending) return;
 
   modePending = true;
   updateModeUI(currentMode);
 
   try {
-
     const data = await api('/api/mode', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        mode: mode.toUpperCase()
-      })
+      body: JSON.stringify({ mode: mode.toUpperCase() })
     });
 
     updateModeUI(data.mode);
 
-    addLog(
-      'Đã lưu chế độ ' +
+    addLog('Đã lưu chế độ ' +
       (data.mode === 'AUTO' ? 'TỰ ĐỘNG' : 'THỦ CÔNG') +
-      ' lên Cloud.'
-    );
+      ' lên Cloud.');
 
   } catch (err) {
     addLog('❌ ' + err.message);
@@ -696,78 +1015,62 @@ async function setMode(mode) {
   } finally {
     modePending = false;
     updateModeUI(currentMode);
+    refreshStatus();
   }
 }
 
 // ================= KET NOI =================
 
 function renderEsp(data) {
-
   const state = data.espStatus || 'UNKNOWN';
   const box = $('espStatus');
 
   espState = state;
 
   if (state === 'ONLINE') {
-
     box.className = 'status online';
     box.textContent = '● ESP32 TRỰC TUYẾN';
 
   } else if (state === 'OFFLINE') {
-
     box.className = 'status offline';
-    box.textContent =
-      '⚠️ ESP32 MẤT KẾT NỐI – Kiểm tra Wi-Fi hoặc nguồn.';
+    box.textContent = '⚠️ ESP32 MẤT KẾT NỐI';
 
   } else {
-
     box.className = 'status';
     box.textContent = '● Chưa xác định trạng thái ESP32';
   }
 
   if (lastEspState !== null && lastEspState !== state) {
-
-    if (state === 'OFFLINE') {
-      addLog('⚠️ ESP32 mất kết nối.');
-    }
-
+    if (state === 'OFFLINE') addLog('⚠️ ESP32 mất kết nối.');
     if (state === 'ONLINE' && lastEspState === 'OFFLINE') {
       addLog('✅ ESP32 đã kết nối trở lại.');
     }
   }
 
   lastEspState = state;
-
   updateModeUI(currentMode);
 }
 
 // ================= DONG BO LICH =================
 
 function renderScheduleSync(data) {
-
   const box = $('scheduleSync');
-
   const state = data.scheduleSync || 'UNKNOWN';
 
   if (state === 'SYNCED') {
-
     box.className = 'status normal';
     box.textContent = '✓ ESP32 đã đồng bộ lịch';
 
   } else if (state === 'PENDING') {
-
     box.className = 'status watch';
     box.textContent = '⏳ Đang chờ đồng bộ lịch';
 
     if (Number.isInteger(data.schedulePending) &&
         data.schedulePending > 0) {
-
-      box.textContent +=
-        ' • ' + data.schedulePending + ' thao tác chờ';
+      box.textContent += ' • ' + data.schedulePending + ' thao tác chờ';
     }
 
   } else {
-
     box.className = 'status';
     box.textContent = '● Chưa xác nhận đồng bộ với ESP32';
   }
@@ -776,9 +1079,7 @@ function renderScheduleSync(data) {
     lastSyncState !== null &&
     lastSyncState !== 'SYNCED' &&
     state === 'SYNCED'
-  ) {
-    addLog('✅ ESP32 đã xác nhận đồng bộ lịch.');
-  }
+  ) addLog('✅ ESP32 đã xác nhận đồng bộ lịch.');
 
   lastSyncState = state;
 }
@@ -786,11 +1087,9 @@ function renderScheduleSync(data) {
 // ================= ACS712 =================
 
 function renderMotor(m) {
-
   const box = $('motorState');
 
   if (!m) {
-
     box.className = 'status';
     box.textContent = 'Chưa có kết quả đo từ ESP32';
 
@@ -798,7 +1097,6 @@ function renderMotor(m) {
     $('motorRolling').textContent = '-- mA';
     $('motorVoltage').textContent = '-- V';
     $('motorAge').textContent = 'Lần đo gần nhất: --:--';
-
     return;
   }
 
@@ -818,69 +1116,53 @@ function renderMotor(m) {
     'Lần đo gần nhất: ' + (m.time || '--:--');
 
   if (m.state === 'HIGH_CURRENT_RISK') {
-
     box.className = 'status warning';
-
     box.textContent =
-      '⚠️ DÒNG ĐIỆN CAO – CÓ NGUY CƠ KẸT CƠ CẤU. ' +
-      'Hãy kiểm tra đĩa quay và động cơ.';
+      '⚠️ Lần đo gần nhất: DÒNG CAO – NGUY CƠ KẸT.';
 
   } else if (m.state === 'WATCH') {
-
     box.className = 'status watch';
-    box.textContent = '⚠️ Dòng điện gần ngưỡng cao, cần theo dõi.';
+    box.textContent =
+      '⚠️ Lần đo gần nhất: Dòng điện gần ngưỡng cao.';
 
   } else if (m.state === 'NORMAL') {
-
     box.className = 'status normal';
-    box.textContent = '✓ Dòng điện trong vùng tham chiếu.';
+    box.textContent =
+      '✓ Lần đo gần nhất: Dòng điện trong vùng tham chiếu.';
 
   } else {
-
     box.className = 'status warning';
-    box.textContent =
-      'Trạng thái: ' + m.state + ' – vui lòng kiểm tra.';
+    box.textContent = 'Lần đo gần nhất: ' + m.state;
   }
 }
 
-// ================= HIEN THI LICH =================
+// ================= LICH HEN =================
 
 function updateScheduleUI() {
-
   const list = $('scheduleList');
   const addButton = $('btnAddSchedule');
 
   list.textContent = '';
 
-  addButton.disabled =
-    schedulePending || schedules.length >= 20;
+  addButton.disabled = schedulePending || schedules.length >= 20;
+  addButton.textContent = schedules.length >= 20
+    ? 'Đã đủ 20 giờ'
+    : schedulePending ? 'ĐANG LƯU...' : 'Thêm Giờ';
 
-  addButton.textContent =
-    schedules.length >= 20
-      ? 'Đã đủ 20 giờ'
-      : schedulePending
-        ? 'ĐANG LƯU...'
-        : 'Thêm Giờ';
-
-  if (schedules.length === 0) {
-
+  if (!schedules.length) {
     const empty = document.createElement('li');
-
     empty.className = 'empty-schedule';
     empty.textContent = 'Chưa có lịch cho ăn nào.';
-
     list.appendChild(empty);
     return;
   }
 
   for (const time of schedules) {
-
     const li = document.createElement('li');
     const label = document.createElement('span');
     const del = document.createElement('button');
 
     label.textContent = time;
-
     del.className = 'delete';
     del.textContent = schedulePending ? '...' : 'Xóa';
     del.disabled = schedulePending;
@@ -891,10 +1173,7 @@ function updateScheduleUI() {
   }
 }
 
-// ================= THEM LICH =================
-
 async function addSchedule() {
-
   if (schedulePending) return;
 
   const input = $('timeInput');
@@ -919,7 +1198,6 @@ async function addSchedule() {
   updateScheduleUI();
 
   try {
-
     const result = await api('/api/schedules', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -930,10 +1208,7 @@ async function addSchedule() {
     input.value = '';
 
     addLog('✅ Đã lưu lịch ' + time + ' lên Cloud.');
-
-    renderScheduleSync({
-      scheduleSync: 'PENDING'
-    });
+    renderScheduleSync({ scheduleSync: 'PENDING' });
 
   } catch (err) {
     addLog('❌ ' + err.message);
@@ -945,17 +1220,13 @@ async function addSchedule() {
   }
 }
 
-// ================= XOA LICH =================
-
 async function removeSchedule(time) {
-
   if (schedulePending) return;
 
   schedulePending = true;
   updateScheduleUI();
 
   try {
-
     const result = await api(
       '/api/schedules/' + encodeURIComponent(time),
       { method: 'DELETE' }
@@ -964,10 +1235,7 @@ async function removeSchedule(time) {
     schedules = result.schedules;
 
     addLog('✅ Đã xóa lịch ' + time + ' khỏi Cloud.');
-
-    renderScheduleSync({
-      scheduleSync: 'PENDING'
-    });
+    renderScheduleSync({ scheduleSync: 'PENDING' });
 
   } catch (err) {
     addLog('❌ ' + err.message);
@@ -982,10 +1250,7 @@ async function removeSchedule(time) {
 // ================= CHO AN =================
 
 function showFeedEvent(event) {
-
-  if (!event || !event.id || shownFeedIds.has(event.id)) {
-    return;
-  }
+  if (!event || !event.id || shownFeedIds.has(event.id)) return;
 
   shownFeedIds.add(event.id);
 
@@ -994,22 +1259,17 @@ function showFeedEvent(event) {
   }
 
   if (event.status === 'DONE') {
-
-    addLog(
-      '✅ ESP32 đã phát đủ lệnh bước (' +
-      (event.source === 'AUTO' ? 'tự động' : 'thủ công') +
-      ').'
-    );
-
+    addLog('✅ ESP32 đã phát đủ lệnh bước (' +
+      (event.source === 'AUTO' ? 'tự động' : 'thủ công') + ').');
   } else {
     addLog('❌ ESP32 báo lỗi khi thực hiện lệnh cho ăn.');
   }
 }
 
 async function feedFish() {
-
   if (
     feedPending ||
+    faultBlocksFeed() ||
     currentMode === 'auto' ||
     espState !== 'ONLINE'
   ) return;
@@ -1020,13 +1280,9 @@ async function feedFish() {
   addLog('Đã gửi yêu cầu cho ăn, chờ ESP32 xác nhận...');
 
   try {
-
-    const result = await api('/api/feed', {
-      method: 'POST'
-    });
+    const result = await api('/api/feed', { method: 'POST' });
 
     if (result.event) showFeedEvent(result.event);
-
     refreshHistory();
 
   } catch (err) {
@@ -1035,19 +1291,20 @@ async function feedFish() {
   } finally {
     feedPending = false;
     updateModeUI(currentMode);
+    refreshStatus();
   }
 }
 
 // ================= CAP NHAT TRANG THAI =================
 
 async function refreshStatus() {
-
   if (statusRefreshing) return;
   statusRefreshing = true;
 
   try {
-
-    const data = await api('/api/status');
+    const data = await api('/api/status', {
+      signal: AbortSignal.timeout(10000)
+    });
 
     const status = $('connectionState');
 
@@ -1055,45 +1312,55 @@ async function refreshStatus() {
       ? '● Cloud và MQTT đang kết nối'
       : '● Cloud hoạt động, MQTT mất kết nối';
 
-    status.style.color = data.mqttConnected
-      ? '#218838'
-      : '#dc3545';
+    status.style.color = data.mqttConnected ? '#218838' : '#dc3545';
 
     $('revisionState').textContent =
       '☁️ Upstash Redis • ' +
-      (Array.isArray(data.schedules)
-        ? data.schedules.length : 0) +
-      '/20 lịch • Phiên bản: ' +
-      data.revision;
+      (Array.isArray(data.schedules) ? data.schedules.length : 0) +
+      '/20 lịch • Phiên bản: ' + data.revision;
 
     if (
       data.mode &&
       !modePending &&
       data.mode.toLowerCase() !== currentMode
-    ) {
-      updateModeUI(data.mode);
-    }
+    ) updateModeUI(data.mode);
 
     if (
       !schedulePending &&
       Array.isArray(data.schedules) &&
       JSON.stringify(data.schedules) !== JSON.stringify(schedules)
     ) {
-
       schedules = data.schedules;
-
       updateScheduleUI();
 
-      if (loadedOnce) {
-        addLog('🔄 Danh sách lịch Cloud đã thay đổi.');
-      }
+      if (loadedOnce) addLog('🔄 Danh sách lịch Cloud đã thay đổi.');
     }
 
     loadedOnce = true;
 
+    const previousFault = currentFault;
+    const wasPending = faultPending;
+
+    currentFault = data.fault || null;
+    faultConfigured = !!data.faultConfigured;
+    faultFresh = !!data.faultFresh;
+    faultPending = !!data.faultPending;
+
+    if (faultFresh && previousFault &&
+        previousFault.reason !== '-' &&
+        currentFault?.reason === '-') {
+      faultMessage('✅ ESP32 xác nhận đã mở khóa.');
+      addLog('✅ Đã khôi phục quyền cho ăn.');
+    } else if (
+      wasPending && !faultPending && !faultBusy && faultFresh
+    ) {
+      faultMessage('Đã cập nhật trạng thái mới từ ESP32.');
+    }
+
     renderEsp(data);
     renderScheduleSync(data);
     renderMotor(data.motor);
+    renderFault();
 
     const food = $('foodProgress');
     const warning = $('warningText');
@@ -1103,36 +1370,30 @@ async function refreshStatus() {
       Date.now() - data.foodLevelAt > 15000;
 
     if (data.foodLevel == null || stale) {
-
       food.style.width = '100%';
       food.style.background = '#888';
       food.textContent = '--% (chưa có dữ liệu mới)';
-
       warning.style.display = 'none';
 
     } else {
-
       const level = data.foodLevel;
 
       food.style.width = level + '%';
-      food.style.background =
-        level <= 25 ? '#dc3545' : '#28a745';
-
+      food.style.background = level <= 25 ? '#dc3545' : '#28a745';
       food.textContent = level + '%';
 
-      warning.style.display =
-        level <= 25 ? 'block' : 'none';
+      warning.style.display = level <= 25 ? 'block' : 'none';
     }
 
   } catch (err) {
-
-    $('connectionState').textContent =
-      '● Không kết nối được Web Server';
-
+    $('connectionState').textContent = '● Không kết nối được Web Server';
     $('connectionState').style.color = '#dc3545';
+
+    faultFresh = false;
 
     renderEsp({ espStatus: 'UNKNOWN' });
     renderScheduleSync({ scheduleSync: 'UNKNOWN' });
+    renderFault();
 
   } finally {
     statusRefreshing = false;
@@ -1142,42 +1403,31 @@ async function refreshStatus() {
 // ================= CAP NHAT NHAT KY =================
 
 async function refreshActivity() {
-
   if (activityRefreshing) return;
   activityRefreshing = true;
 
   try {
-
     const data = await api('/api/activity?after=' + lastActivitySeq);
 
     for (const event of data.events || []) {
-
       lastActivitySeq = Math.max(lastActivitySeq, event.seq);
 
-      if (event.type === 'feed') {
-        showFeedEvent(event);
-      }
+      if (event.type === 'feed') showFeedEvent(event);
 
       if (event.type === 'motor_warning') {
-
-        addLog(
-          '⚠️ Dòng điện cao – nguy cơ kẹt! Rolling MAX: ' +
-          Number(event.rolling_max_mA).toFixed(2) + ' mA.'
-        );
+        addLog('⚠️ Dòng điện cao! Rolling MAX: ' +
+          Number(event.rolling_max_mA).toFixed(2) + ' mA.');
       }
 
       if (
         event.type === 'device_status' &&
         event.state === 'OFFLINE' &&
         lastEspState !== 'OFFLINE'
-      ) {
-        addLog('⚠️ ESP32 mất kết nối.');
-      }
+      ) addLog('⚠️ ESP32 mất kết nối.');
     }
 
   } catch {
     // Thu lai trong chu ky sau.
-
   } finally {
     activityRefreshing = false;
   }
@@ -1186,31 +1436,23 @@ async function refreshActivity() {
 // ================= LICH SU CLOUD =================
 
 function historyTime(value) {
-
   if (!value || !Number.isFinite(Date.parse(value))) {
     return 'Không xác định';
   }
 
-  return new Date(value).toLocaleString(
-    'vi-VN',
-    {
-      timeZone: 'Asia/Ho_Chi_Minh',
-      hour12: false
-    }
-  );
+  return new Date(value).toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour12: false
+  });
 }
 
 function historyNumber(value, decimals = 2) {
-  return typeof value === 'number' &&
-    Number.isFinite(value)
-      ? value.toFixed(decimals)
-      : '--';
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value.toFixed(decimals) : '--';
 }
 
 async function refreshHistory() {
-
   if (historyRefreshing) return;
-
   historyRefreshing = true;
 
   const state = $('historyState');
@@ -1222,7 +1464,6 @@ async function refreshHistory() {
   select.disabled = true;
 
   try {
-
     const data = await api(
       '/api/feeding-history?limit=' + select.value,
       { signal: AbortSignal.timeout(12000) }
@@ -1240,26 +1481,26 @@ async function refreshHistory() {
     const fragment = document.createDocumentFragment();
 
     for (const e of sorted) {
-
       const item = document.createElement('div');
       item.className = 'history-item';
 
       const title = document.createElement('strong');
-
       title.className = e.status === 'DONE'
-        ? 'history-ok'
-        : 'history-error';
+        ? 'history-ok' : 'history-error';
+
+      const source = e.commandId?.startsWith('retry-')
+        ? 'Thử lại động cơ'
+        : ({
+            WEB: 'Web/App qua MQTT',
+            BUTTON: 'Nút nhấn',
+            AUTO: 'Lịch tự động'
+          }[e.source] || e.source);
 
       title.textContent =
         (e.status === 'DONE'
           ? '✓ Đã phát đủ lệnh bước'
           : '⚠ Không hoàn thành') +
-        ' • ' +
-        ({
-          WEB: 'Web/App qua MQTT',
-          BUTTON: 'Nút nhấn',
-          AUTO: 'Lịch tự động'
-        }[e.source] || e.source);
+        ' • ' + source;
 
       const time = document.createElement('div');
       time.textContent = 'Thực hiện: ' + historyTime(e.occurredAt);
@@ -1279,10 +1520,9 @@ async function refreshHistory() {
       detail.textContent =
         'Nguồn: ' +
         historyNumber(
-          typeof e.vcc_mV === 'number'
-            ? e.vcc_mV / 1000 : null, 3
-        ) +
-        ' V • Số bước: ' + e.steps;
+          typeof e.vcc_mV === 'number' ? e.vcc_mV / 1000 : null,
+          3
+        ) + ' V • Số bước: ' + e.steps;
 
       const sync = document.createElement('div');
       sync.className = 'history-meta';
@@ -1303,12 +1543,9 @@ async function refreshHistory() {
       : 'Chưa có lịch sử cho ăn.';
 
   } catch (err) {
-
-    state.textContent =
-      '⚠ ' + err.message + ' (giữ dữ liệu trước đó nếu có)';
+    state.textContent = '⚠ ' + err.message;
 
   } finally {
-
     historyRefreshing = false;
     button.disabled = false;
     select.disabled = false;
@@ -1329,12 +1566,8 @@ $('historyRefresh').addEventListener('click', refreshHistory);
 $('historyLimit').addEventListener('change', refreshHistory);
 
 setInterval(updateClock, 1000);
-
-setInterval(() => {
-  refreshStatus();
-  refreshActivity();
-}, 3000);
-
+setInterval(refreshStatus, 2000);
+setInterval(refreshActivity, 3000);
 setInterval(refreshHistory, 15000);
 
 </script>
