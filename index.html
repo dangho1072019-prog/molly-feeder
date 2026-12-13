@@ -2,1267 +2,1341 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Quản Lý Bể Cá Molly</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quản Lý Bể Cá Molly</title>
 
-  <style>
-    * {
-      box-sizing: border-box;
-    }
+<style>
+* {
+  box-sizing: border-box;
+}
 
-    body {
-      margin: 0;
-      padding: 25px 12px;
-      background: #ffd1dc;
-      font-family: 'Segoe UI', sans-serif;
-      color: #444;
-    }
+body {
+  margin: 0;
+  padding: 25px 12px;
+  background: #ffd1dc;
+  font-family: 'Segoe UI', sans-serif;
+  color: #444;
+}
 
-    .container {
-      max-width: 480px;
-      margin: auto;
-      padding: 24px;
-      background: white;
-      border-radius: 16px;
-      box-shadow: 0 8px 20px #0001;
-    }
+.container {
+  max-width: 480px;
+  margin: auto;
+  padding: 24px;
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 8px 20px #0001;
+}
 
-    h1 {
-      text-align: center;
-      color: #ff6b81;
-      margin: 0;
-    }
+h1 {
+  text-align: center;
+  color: #ff6b81;
+  margin: 0;
+}
 
-    h3 {
-      margin-top: 0;
-      font-size: 16px;
-    }
+h3 {
+  margin-top: 0;
+  font-size: 16px;
+}
 
-    #clock {
-      font-size: 31px;
-      text-align: center;
-      font-weight: 700;
-      margin: 8px 0;
-    }
+#clock {
+  font-size: 31px;
+  text-align: center;
+  font-weight: 700;
+  margin: 8px 0;
+}
 
-    .cloud-info {
-      font-size: 12px;
-      text-align: center;
-      color: #777;
-      margin-bottom: 6px;
-    }
+.cloud-info {
+  font-size: 12px;
+  text-align: center;
+  color: #777;
+  margin-bottom: 6px;
+}
 
-    .box {
-      background: #fffafb;
-      border: 1px solid #ffb6c1;
-      border-radius: 10px;
-      padding: 15px;
-      margin: 15px 0;
-    }
+.box {
+  background: #fffafb;
+  border: 1px solid #ffb6c1;
+  border-radius: 10px;
+  padding: 15px;
+  margin: 15px 0;
+}
 
-    .status {
-      border-radius: 8px;
-      padding: 12px;
-      font-weight: 700;
-      font-size: 14px;
-      background: #f0f0f0;
-      line-height: 1.5;
-    }
+.status {
+  border-radius: 8px;
+  padding: 12px;
+  font-weight: 700;
+  font-size: 14px;
+  background: #f0f0f0;
+  line-height: 1.5;
+}
 
-    .status.online,
-    .status.normal {
-      background: #e8f7ed;
-      color: #167336;
-    }
+.status.online,
+.status.normal {
+  background: #e8f7ed;
+  color: #167336;
+}
 
-    .status.offline,
-    .status.warning {
-      background: #ffe5e5;
-      color: #a11c20;
-      border: 1px solid #eb8888;
-    }
+.status.offline,
+.status.warning {
+  background: #ffe5e5;
+  color: #a11c20;
+  border: 1px solid #eb8888;
+}
 
-    .status.watch {
-      background: #fff4d3;
-      color: #886000;
-    }
+.status.watch {
+  background: #fff4d3;
+  color: #886000;
+}
 
-    .progress {
-      width: 100%;
-      background: #eee;
-      height: 27px;
-      border-radius: 20px;
-      overflow: hidden;
-      border: 1px solid #ddd;
-    }
+.progress {
+  width: 100%;
+  background: #eee;
+  height: 27px;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid #ddd;
+}
 
-    #foodProgress {
-      width: 100%;
-      height: 100%;
-      background: #888;
-      color: white;
-      text-align: center;
-      font-weight: bold;
-      transition: width .5s;
-    }
+#foodProgress {
+  width: 100%;
+  height: 100%;
+  background: #888;
+  color: white;
+  text-align: center;
+  font-weight: bold;
+  transition: width .5s;
+}
 
-    #warningText {
-      color: #c52230;
-      display: none;
-      margin-top: 9px;
-      font-size: 13px;
-      font-weight: bold;
-    }
+#warningText {
+  color: #c52230;
+  display: none;
+  margin-top: 9px;
+  font-size: 13px;
+  font-weight: bold;
+}
 
-    .grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin: 12px 0;
-    }
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0;
+}
 
-    .metric {
-      padding: 10px;
-      border: 1px solid #ffe2e9;
-      border-radius: 8px;
-      background: white;
-      font-weight: 700;
-    }
+.metric {
+  padding: 10px;
+  border: 1px solid #ffe2e9;
+  border-radius: 8px;
+  background: white;
+  font-weight: 700;
+}
 
-    .metric small {
-      display: block;
-      color: #777;
-      font-weight: normal;
-      margin-bottom: 6px;
-    }
+.metric small {
+  display: block;
+  color: #777;
+  font-weight: normal;
+  margin-bottom: 6px;
+}
 
-    .hint {
-      color: #777;
-      font-size: 12px;
-      margin: 9px 0 0;
-    }
+.hint {
+  color: #777;
+  font-size: 12px;
+  margin: 9px 0 0;
+}
 
-    .mode {
-      display: flex;
-      border: 2px solid #ff6b81;
-      border-radius: 8px;
-      overflow: hidden;
-      margin: 20px 0 12px;
-    }
+.mode {
+  display: flex;
+  border: 2px solid #ff6b81;
+  border-radius: 8px;
+  overflow: hidden;
+  margin: 20px 0 12px;
+}
 
-    .mode button {
-      width: 50%;
-      border: 0;
-      padding: 13px 6px;
-      font-weight: bold;
-      background: white;
-      color: #ff6b81;
-      cursor: pointer;
-    }
+.mode button {
+  width: 50%;
+  border: 0;
+  padding: 13px 6px;
+  font-weight: bold;
+  background: white;
+  color: #ff6b81;
+  cursor: pointer;
+}
 
-    .mode button.active {
-      background: #ff6b81;
-      color: white;
-    }
+.mode button.active {
+  background: #ff6b81;
+  color: white;
+}
 
-    #btnFeedNow {
-      display: block;
-      width: 100%;
-      background: #28a745;
-      color: white;
-      border: 0;
-      border-radius: 8px;
-      padding: 15px;
-      font-size: 17px;
-      font-weight: bold;
-      cursor: pointer;
-    }
+#btnFeedNow {
+  display: block;
+  width: 100%;
+  background: #28a745;
+  color: white;
+  border: 0;
+  border-radius: 8px;
+  padding: 15px;
+  font-size: 17px;
+  font-weight: bold;
+  cursor: pointer;
+}
 
-    #btnFeedNow:disabled {
-      background: #ccc;
-      color: #666;
-      cursor: not-allowed;
-    }
+#btnFeedNow:disabled {
+  background: #ccc;
+  color: #666;
+  cursor: not-allowed;
+}
 
-    .schedule-controls {
-      display: flex;
-      gap: 8px;
-      justify-content: space-between;
-    }
+.schedule-controls {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin-top: 12px;
+}
 
-    input[type=time] {
-      border: 1px solid #ccc;
-      padding: 9px;
-      border-radius: 6px;
-      font-size: 16px;
-    }
+input[type=time] {
+  border: 1px solid #ccc;
+  padding: 9px;
+  border-radius: 6px;
+  font-size: 16px;
+  min-width: 0;
+}
 
-    button.add {
-      border: 0;
-      border-radius: 6px;
-      color: white;
-      background: #74b9ff;
-      padding: 10px 15px;
-      cursor: pointer;
-    }
+button.add {
+  border: 0;
+  border-radius: 6px;
+  color: white;
+  background: #74b9ff;
+  padding: 10px 15px;
+  cursor: pointer;
+}
 
-    ul {
-      padding: 0;
-      margin-bottom: 0;
-      list-style: none;
-    }
+ul {
+  padding: 0;
+  margin-bottom: 0;
+  list-style: none;
+}
 
-    li {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 9px 10px;
-      background: #f8f9fa;
-      margin: 8px 0;
-      border-left: 4px solid #74b9ff;
-      border-radius: 5px;
-    }
+li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 10px;
+  background: #f8f9fa;
+  margin: 8px 0;
+  border-left: 4px solid #74b9ff;
+  border-radius: 5px;
+}
 
-    button.delete {
-      background: #ff7675;
-      border: none;
-      border-radius: 5px;
-      padding: 6px 12px;
-      color: white;
-      cursor: pointer;
-    }
+button.delete {
+  background: #ff7675;
+  border: none;
+  border-radius: 5px;
+  padding: 6px 12px;
+  color: white;
+  cursor: pointer;
+}
 
-    button:disabled {
-      opacity: .55;
-      cursor: not-allowed;
-    }
+button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
 
-    .empty-schedule {
-      color: #888;
-      text-align: center;
-      padding: 12px 8px;
-      font-size: 13px;
-      background: #f8f9fa;
-      border-radius: 6px;
-      margin-top: 10px;
-    }
+.empty-schedule {
+  color: #888;
+  text-align: center;
+  padding: 12px 8px;
+  font-size: 13px;
+  background: #f8f9fa;
+  border-radius: 6px;
+  margin-top: 10px;
+}
 
-    #logContent {
-      height: 180px;
-      overflow: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
+#logContent {
+  height: 180px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 
-    #historyContent { max-height: 360px; overflow: auto; }
-    .history-item { background: white; border: 1px solid #ffe2e9; border-radius: 8px; padding: 10px; margin: 8px 0; font-size: 13px; line-height: 1.5; }
-    .history-item strong { display: block; }
-    .history-ok { color: #167336; }
-    .history-error { color: #a11c20; }
-    .history-meta { color: #666; }
-    .history-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-    .history-controls select { padding: 6px; border: 1px solid #ccc; border-radius: 5px; }
-    .log-item {
-      padding: 8px 10px;
-      background: #ffeaa7;
-      color: #95470d;
-      font-size: 13px;
-      border-radius: 8px;
-    }
-  </style>
+#historyContent {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.history-item {
+  background: white;
+  border: 1px solid #ffe2e9;
+  border-radius: 8px;
+  padding: 10px;
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.history-item strong {
+  display: block;
+}
+
+.history-ok {
+  color: #167336;
+}
+
+.history-error {
+  color: #a11c20;
+}
+
+.history-meta {
+  color: #666;
+}
+
+.history-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.history-controls select {
+  padding: 6px;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+}
+
+.log-item {
+  padding: 8px 10px;
+  background: #ffeaa7;
+  color: #95470d;
+  font-size: 13px;
+  border-radius: 8px;
+}
+</style>
 </head>
 
 <body>
-  <main class="container">
 
-    <h1>Bể Cá Molly 🐠</h1>
-    <div id="clock">--:--:--</div>
+<main class="container">
 
-    <div id="connectionState" class="cloud-info">
-      Đang kết nối Cloud...
+  <h1>Bể Cá Molly 🐠</h1>
+
+  <div id="clock">--:--:--</div>
+
+  <div id="connectionState" class="cloud-info">
+    Đang kết nối Cloud...
+  </div>
+
+  <div id="revisionState" class="cloud-info">
+    Đang tải lịch từ Upstash Redis...
+  </div>
+
+  <div id="espStatus" class="status" role="status">
+    Đang kiểm tra kết nối ESP32...
+  </div>
+
+  <!-- MUC THUC AN -->
+
+  <section class="box">
+
+    <h3>📊 Lượng Thức Ăn Còn Lại</h3>
+
+    <div class="progress">
+      <div id="foodProgress">--%</div>
     </div>
 
-    <div id="revisionState" class="cloud-info">
-      Đang tải lịch từ Upstash Redis...
+    <div id="warningText">
+      ⚠️ Thức ăn còn 25% trở xuống!
     </div>
 
-    <!-- TRANG THAI KET NOI ESP32 -->
-    <div
-      id="espStatus"
-      class="status"
-      role="status"
-      aria-live="polite"
-    >
-      Đang kiểm tra kết nối ESP32...
+  </section>
+
+  <!-- ACS712 -->
+
+  <section class="box">
+
+    <h3>⚙️ Giám Sát Dòng Động Cơ</h3>
+
+    <div class="grid">
+
+      <div class="metric">
+        <small>Dòng trung bình</small>
+        <span id="motorAverage">-- mA</span>
+      </div>
+
+      <div class="metric">
+        <small>Rolling MAX (16 mẫu)</small>
+        <span id="motorRolling">-- mA</span>
+      </div>
+
+      <div class="metric">
+        <small>Điện áp nguồn</small>
+        <span id="motorVoltage">-- V</span>
+      </div>
+
+      <div class="metric">
+        <small>Ngưỡng cảnh báo</small>
+        <span id="motorThreshold">280 mA</span>
+      </div>
+
     </div>
 
-    <!-- MUC THUC AN -->
-    <section class="box">
-      <h3>📊 Lượng Thức Ăn Còn Lại</h3>
-
-      <div class="progress">
-        <div id="foodProgress">--%</div>
-      </div>
-
-      <div id="warningText">
-        ⚠️ Thức ăn còn 25% trở xuống!
-      </div>
-    </section>
-
-    <!-- GIAM SAT DONG DIEN -->
-    <section class="box">
-      <h3>⚙️ Giám Sát Dòng Động Cơ</h3>
-
-      <div class="grid">
-        <div class="metric">
-          <small>Dòng trung bình</small>
-          <span id="motorAverage">-- mA</span>
-        </div>
-
-        <div class="metric">
-          <small>Rolling MAX (16 mẫu)</small>
-          <span id="motorRolling">-- mA</span>
-        </div>
-
-        <div class="metric">
-          <small>Điện áp nguồn</small>
-          <span id="motorVoltage">-- V</span>
-        </div>
-
-        <div class="metric">
-          <small>Ngưỡng cảnh báo</small>
-          <span id="motorThreshold">280 mA</span>
-        </div>
-      </div>
-
-      <div id="motorState" class="status">
-        Chưa có kết quả đo từ ESP32
-      </div>
-
-      <p id="motorAge" class="hint">
-        Lần đo gần nhất: --:--
-      </p>
-    </section>
-
-    <!-- CHE DO HOAT DONG -->
-    <div class="mode">
-      <button
-        id="btnManual"
-        class="active"
-        onclick="setMode('manual')"
-      >
-        🖐 THỦ CÔNG
-      </button>
-
-      <button
-        id="btnAuto"
-        onclick="setMode('auto')"
-      >
-        ⏳ TỰ ĐỘNG
-      </button>
+    <div id="motorState" class="status">
+      Chưa có kết quả đo từ ESP32
     </div>
 
-    <button
-      id="btnFeedNow"
-      onclick="feedFish()"
-    >
-      CHO ĂN NGAY
+    <p id="motorAge" class="hint">
+      Lần đo gần nhất: --:--
+    </p>
+
+  </section>
+
+  <!-- CHE DO -->
+
+  <div class="mode">
+
+    <button id="btnManual"
+      class="active"
+      onclick="setMode('manual')">
+
+      🖐 THỦ CÔNG
+
     </button>
 
-    <!-- LICH CHO AN -->
-    <section class="box">
-      <h3>⏰ Lịch Cho Ăn Tự Động (tối đa 20 giờ)</h3>
+    <button id="btnAuto"
+      onclick="setMode('auto')">
 
-      <div class="schedule-controls">
-        <input type="time" id="timeInput">
+      ⏳ TỰ ĐỘNG
 
-        <button
-          class="add"
-          onclick="addSchedule()"
-        >
-          Thêm Giờ
-        </button>
+    </button>
+
+  </div>
+
+  <button id="btnFeedNow" onclick="feedFish()" disabled>
+    CHO ĂN NGAY
+  </button>
+
+  <!-- LICH HEN -->
+
+  <section class="box">
+
+    <h3>⏰ Lịch Cho Ăn Tự Động</h3>
+
+    <div id="scheduleSync" class="status">
+      Chưa xác nhận đồng bộ lịch
+    </div>
+
+    <div class="schedule-controls">
+
+      <input type="time" id="timeInput">
+
+      <button class="add" id="btnAddSchedule"
+        onclick="addSchedule()">
+
+        Thêm Giờ
+
+      </button>
+
+    </div>
+
+    <ul id="scheduleList"></ul>
+
+    <p class="hint">
+      Tối đa 20 lịch. Có thể thêm hoặc xóa lịch trực tiếp
+      bằng keypad trên thiết bị Molly.
+    </p>
+
+  </section>
+
+  <!-- LICH SU -->
+
+  <section class="box">
+
+    <h3>🗂 Lịch Sử Cho Ăn (lưu trên Cloud)</h3>
+
+    <div class="history-controls">
+
+      <select id="historyLimit">
+        <option value="100">100 bản ghi mới đồng bộ</option>
+        <option value="500">Tất cả (tối đa 500)</option>
+      </select>
+
+      <button type="button" class="add" id="historyRefresh">
+        Cập nhật
+      </button>
+
+    </div>
+
+    <p id="historyState" class="hint" role="status">
+      Đang tải lịch sử...
+    </p>
+
+    <div id="historyContent"></div>
+
+    <p class="hint">
+      Thời gian thực hiện lấy từ ESP32 (UTC+7).
+      DONE nghĩa là đã phát đủ lệnh bước,
+      không xác nhận lượng thức ăn thực tế.
+    </p>
+
+  </section>
+
+  <!-- NHAT KY -->
+
+  <section class="box">
+
+    <h3>📋 Nhật Ký Hoạt Động</h3>
+
+    <div id="logContent">
+
+      <div class="log-item">
+        Hệ thống đã mở giao diện Molly.
       </div>
 
-      <ul id="scheduleList"></ul>
-    </section>
+    </div>
 
-    <!-- LICH SU CHO AN LUU BEN VUNG -->
-    <section class="box">
-      <h3>🗂 Lịch Sử Cho Ăn (lưu trên Cloud)</h3>
-      <div class="history-controls">
-        <select id="historyLimit" aria-label="Số bản ghi hiển thị">
-          <option value="100">100 bản ghi mới đồng bộ</option>
-          <option value="500">Tất cả (tối đa 500)</option>
-        </select>
-        <button type="button" class="add" id="historyRefresh">Cập nhật</button>
-      </div>
-      <p id="historyState" class="hint" role="status">Đang tải lịch sử...</p>
-      <div id="historyContent"></div>
-      <p class="hint">Thời gian thực hiện lấy từ ESP32 (UTC+7). DONE nghĩa là đã phát đủ lệnh bước, không xác nhận lượng thức ăn thực tế.</p>
-    </section>
+  </section>
 
-    <!-- NHAT KY -->
-    <section class="box">
-      <h3>📋 Nhật Ký Hoạt Động</h3>
+</main>
 
-      <div id="logContent">
-        <div class="log-item">
-          Hệ thống đã mở giao diện Molly.
-        </div>
-      </div>
-    </section>
+<script>
 
-  </main>
+// ================= BIEN WEB =================
 
-  <script>
-    // ================= BIEN WEB =================
+const $ = id => document.getElementById(id);
 
-    let schedules = [];
-    let currentMode = 'manual';
+let schedules = [];
+let currentMode = 'manual';
 
-    let espState = 'UNKNOWN';
-    let lastEspState = null;
+let espState = 'UNKNOWN';
+let lastEspState = null;
+let lastSyncState = null;
 
-    let feedPending = false;
-    let schedulePending = false;
-    let modePending = false;
-    let statusRefreshing = false;
-    let activityRefreshing = false;
-    let loadedOnce = false;
-    let lastActivitySeq = 0;
+let feedPending = false;
+let schedulePending = false;
+let modePending = false;
+let statusRefreshing = false;
+let activityRefreshing = false;
+let historyRefreshing = false;
 
-    let managerPin =
-      sessionStorage.getItem('mollyPin') || '';
+let loadedOnce = false;
+let lastActivitySeq = 0;
 
-    const shownFeedIds = new Set();
+let managerPin = sessionStorage.getItem('mollyPin') || '';
 
-    // ================= DONG HO =================
+const shownFeedIds = new Set();
 
-    function updateClock() {
-      document.getElementById('clock').textContent =
-        new Date().toLocaleTimeString(
-          'vi-VN',
-          {
-            hour12: false,
-            timeZone: 'Asia/Ho_Chi_Minh'
-          }
-        );
+function clockText() {
+  return new Date().toLocaleTimeString(
+    'vi-VN',
+    {
+      hour12: false,
+      timeZone: 'Asia/Ho_Chi_Minh'
+    }
+  );
+}
+
+function updateClock() {
+  $('clock').textContent = clockText();
+}
+
+// ================= NHAT KY =================
+
+function addLog(message) {
+
+  const box = $('logContent');
+  const item = document.createElement('div');
+
+  item.className = 'log-item';
+  item.textContent = '[' + clockText() + '] ' + message;
+
+  box.appendChild(item);
+  box.scrollTop = box.scrollHeight;
+
+  if (box.children.length > 100) {
+    box.firstElementChild.remove();
+  }
+}
+
+// ================= API =================
+
+async function api(url, options = {}) {
+
+  const isWrite =
+    options.method &&
+    options.method.toUpperCase() !== 'GET';
+
+  for (let i = 0; i < 2; i++) {
+
+    const headers = {
+      ...(options.headers || {})
+    };
+
+    if (isWrite && managerPin) {
+      headers['X-Molly-Pin'] = managerPin;
     }
 
-    // ================= NHAT KY =================
+    let response;
 
-    function addLog(message) {
-      const box = document.getElementById(
-        'logContent'
-      );
+    try {
 
-      const item = document.createElement('div');
+      response = await fetch(url, {
+        ...options,
+        headers,
+        cache: 'no-store'
+      });
 
-      item.className = 'log-item';
+    } catch {
+      throw new Error('Không kết nối được Web Server.');
+    }
 
-      item.textContent =
-        '[' +
-        new Date().toLocaleTimeString(
-          'vi-VN',
-          {
-            hour12: false,
-            timeZone: 'Asia/Ho_Chi_Minh'
-          }
-        ) +
-        '] ' + message;
+    if (
+      response.status === 401 &&
+      isWrite &&
+      i === 0
+    ) {
 
-      box.appendChild(item);
-      box.scrollTop = box.scrollHeight;
+      const pin = prompt('Nhập mã PIN điều khiển Molly:');
 
-      if (box.children.length > 100) {
-        box.firstElementChild.remove();
+      if (pin === null) {
+        throw new Error('Đã hủy nhập PIN.');
       }
+
+      managerPin = pin;
+      sessionStorage.setItem('mollyPin', pin);
+
+      continue;
     }
 
-    // ================= GOI API =================
+    let result;
 
-    async function api(url, options = {}) {
-      const isWrite =
-        options.method &&
-        options.method.toUpperCase() !== 'GET';
+    try {
+      result = await response.json();
+    } catch {
+      throw new Error('Server trả về dữ liệu không hợp lệ.');
+    }
 
-      for (let i = 0; i < 2; i++) {
-        const headers = {
-          ...(options.headers || {})
-        };
+    if (!response.ok || result.ok === false) {
 
-        if (isWrite && managerPin) {
-          headers['X-Molly-Pin'] = managerPin;
-        }
-
-        let response;
-
-        try {
-          response = await fetch(url, {
-            ...options,
-            headers,
-            cache: 'no-store'
-          });
-        }
-        catch {
-          throw new Error(
-            'Không kết nối được Web Server.'
-          );
-        }
-
-        if (
-          response.status === 401 &&
-          isWrite &&
-          i === 0
-        ) {
-          const pin = prompt(
-            'Nhập mã PIN điều khiển Molly:'
-          );
-
-          if (pin === null) {
-            throw new Error('Đã hủy nhập PIN.');
-          }
-
-          managerPin = pin;
-
-          sessionStorage.setItem(
-            'mollyPin',
-            pin
-          );
-
-          continue;
-        }
-
-        let result;
-
-        try {
-          result = await response.json();
-        }
-        catch {
-          throw new Error(
-            'Server trả về dữ liệu không hợp lệ.'
-          );
-        }
-
-        if (!response.ok || result.ok === false) {
-          if (response.status === 401) {
-            managerPin = '';
-
-            sessionStorage.removeItem(
-              'mollyPin'
-            );
-          }
-
-          throw new Error(
-            result.message ||
-            'Thao tác không thành công.'
-          );
-        }
-
-        return result;
+      if (response.status === 401) {
+        managerPin = '';
+        sessionStorage.removeItem('mollyPin');
       }
 
       throw new Error(
-        'Không xác thực được PIN.'
+        result.message || 'Thao tác không thành công.'
       );
     }
 
-    // ================= CHE DO =================
+    return result;
+  }
 
-    function updateModeUI(mode) {
-      currentMode = mode.toLowerCase();
+  throw new Error('Không xác thực được PIN.');
+}
 
-      document.getElementById(
-        'btnManual'
-      ).classList.toggle(
-        'active',
-        currentMode === 'manual'
-      );
+// ================= CHE DO =================
 
-      document.getElementById(
-        'btnAuto'
-      ).classList.toggle(
-        'active',
-        currentMode === 'auto'
-      );
+function updateModeUI(mode) {
 
-      const button = document.getElementById(
-        'btnFeedNow'
-      );
+  currentMode = mode.toLowerCase();
 
-      button.disabled =
-        feedPending ||
-        modePending ||
-        currentMode === 'auto' ||
-        espState !== 'ONLINE';
+  $('btnManual').classList.toggle(
+    'active', currentMode === 'manual'
+  );
 
-      document.getElementById('btnManual').disabled = modePending;
-      document.getElementById('btnAuto').disabled = modePending;
+  $('btnAuto').classList.toggle(
+    'active', currentMode === 'auto'
+  );
 
-      button.textContent = feedPending
-        ? 'ĐANG CHỜ ESP32 XÁC NHẬN...'
-        : currentMode === 'auto'
-          ? 'ĐANG Ở CHẾ ĐỘ TỰ ĐỘNG'
-          : espState !== 'ONLINE'
-            ? 'ESP32 CHƯA TRỰC TUYẾN'
-            : 'CHO ĂN NGAY';
-    }
+  $('btnManual').disabled = modePending;
+  $('btnAuto').disabled = modePending;
 
-    // ================= KET NOI ESP32 =================
+  const button = $('btnFeedNow');
 
-    function renderEsp(data) {
-      const state =
-        data.espStatus || 'UNKNOWN';
+  button.disabled =
+    feedPending ||
+    modePending ||
+    currentMode === 'auto' ||
+    espState !== 'ONLINE';
 
-      const box = document.getElementById(
-        'espStatus'
-      );
+  button.textContent = feedPending
+    ? 'ĐANG CHỜ ESP32 XÁC NHẬN...'
+    : currentMode === 'auto'
+      ? 'ĐANG Ở CHẾ ĐỘ TỰ ĐỘNG'
+      : espState !== 'ONLINE'
+        ? 'ESP32 CHƯA TRỰC TUYẾN'
+        : 'CHO ĂN NGAY';
+}
 
-      espState = state;
+async function setMode(mode) {
 
-      if (state === 'ONLINE') {
-        box.className = 'status online';
+  if (modePending) return;
 
-        box.textContent =
-          '● ESP32 TRỰC TUYẾN – đang kết nối';
-      }
-      else if (state === 'OFFLINE') {
-        box.className = 'status offline';
+  modePending = true;
+  updateModeUI(currentMode);
 
-        box.textContent =
-          '⚠️ ESP32 MẤT KẾT NỐI – ' +
-          'kiểm tra Wi-Fi, nguồn hoặc MQTT';
-      }
-      else {
-        box.className = 'status';
+  try {
 
-        box.textContent =
-          '● Chưa xác định trạng thái ESP32';
-      }
+    const data = await api('/api/mode', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: mode.toUpperCase()
+      })
+    });
 
-      if (
-        lastEspState !== null &&
-        lastEspState !== state
-      ) {
-        if (state === 'OFFLINE') {
-          addLog(
-            '⚠️ ESP32 mất kết nối! ' +
-            'Kiểm tra Wi-Fi hoặc nguồn.'
-          );
-        }
+    updateModeUI(data.mode);
 
-        if (
-          state === 'ONLINE' &&
-          lastEspState === 'OFFLINE'
-        ) {
-          addLog(
-            '✅ ESP32 đã kết nối trở lại.'
-          );
-        }
-      }
+    addLog(
+      'Đã lưu chế độ ' +
+      (data.mode === 'AUTO' ? 'TỰ ĐỘNG' : 'THỦ CÔNG') +
+      ' lên Cloud.'
+    );
 
-      lastEspState = state;
+  } catch (err) {
+    addLog('❌ ' + err.message);
 
-      updateModeUI(currentMode);
-    }
-
-    // ================= GIAM SAT ACS712 =================
-
-    function renderMotor(m) {
-      const stateBox = document.getElementById(
-        'motorState'
-      );
-
-      if (!m) {
-        stateBox.className = 'status';
-
-        stateBox.textContent =
-          'Chưa có kết quả đo từ ESP32';
-
-        document.getElementById(
-          'motorAge'
-        ).textContent =
-          'Lần đo gần nhất: --:--';
-
-        return;
-      }
-
-      document.getElementById(
-        'motorAverage'
-      ).textContent =
-        Number(m.current_mA).toFixed(2) + ' mA';
-
-      document.getElementById(
-        'motorRolling'
-      ).textContent =
-        Number(m.rolling_max_mA).toFixed(2) + ' mA';
-
-      document.getElementById(
-        'motorVoltage'
-      ).textContent =
-        (
-          Number(m.vcc_mV) / 1000
-        ).toFixed(3) + ' V';
-
-      document.getElementById(
-        'motorThreshold'
-      ).textContent =
-        Number(
-          m.threshold_mA ?? 280
-        ).toFixed(0) + ' mA';
-
-      document.getElementById(
-        'motorAge'
-      ).textContent =
-        'Lần đo gần nhất: ' +
-        (m.time || '--:--');
-
-      if (m.state === 'HIGH_CURRENT_RISK') {
-        stateBox.className = 'status warning';
-
-        stateBox.textContent =
-          '⚠️ DÒNG ĐIỆN CAO – ' +
-          'CÓ NGUY CƠ KẸT CƠ CẤU. ' +
-          'Hãy kiểm tra đĩa quay và động cơ.';
-      }
-      else if (m.state === 'WATCH') {
-        stateBox.className = 'status watch';
-
-        stateBox.textContent =
-          '⚠️ Dòng điện gần ngưỡng cao, ' +
-          'cần theo dõi.';
-      }
-      else if (m.state === 'NORMAL') {
-        stateBox.className = 'status normal';
-
-        stateBox.textContent =
-          '✓ Dòng điện trong vùng tham chiếu.';
-      }
-      else {
-        stateBox.className = 'status watch';
-
-        stateBox.textContent =
-          'Trạng thái: ' +
-          m.state +
-          ' – vui lòng kiểm tra.';
-      }
-    }
-
-    // ================= HIEN THI LICH =================
-
-    function updateScheduleUI() {
-      const list = document.getElementById(
-        'scheduleList'
-      );
-
-      list.textContent = '';
-
-      const addButton = document.querySelector('button.add');
-      addButton.disabled =
-        schedulePending || schedules.length >= 20;
-
-      addButton.textContent =
-        schedules.length >= 20 ? 'Đã đủ 20 giờ' :
-        schedulePending ? 'ĐANG LƯU...' : 'Thêm Giờ';
-
-      if (schedules.length === 0) {
-        const empty = document.createElement('li');
-        empty.className = 'empty-schedule';
-        empty.textContent = 'Chưa có lịch cho ăn nào được thiết lập.';
-        list.appendChild(empty);
-        return;
-      }
-
-      for (const time of schedules) {
-        const li = document.createElement('li');
-        const label = document.createElement('span');
-
-        label.textContent = time;
-
-        const del = document.createElement('button');
-
-        del.className = 'delete';
-        del.textContent = schedulePending ? '...' : 'Xóa';
-        del.disabled = schedulePending;
-
-        del.onclick = () => removeSchedule(time);
-
-        li.append(label, del);
-        list.appendChild(li);
-      }
-    }
-
-    // ================= CHUYEN CHE DO =================
-
-    async function setMode(mode) {
-      if (modePending) return;
-
-      modePending = true;
-      updateModeUI(currentMode);
-
-      try {
-        const data = await api('/api/mode', {
-          method: 'POST',
-
-          headers: {
-            'Content-Type': 'application/json'
-          },
-
-          body: JSON.stringify({
-            mode: mode.toUpperCase()
-          })
-        });
-
-        updateModeUI(data.mode);
-
-        addLog(
-          'Đã lưu chế độ ' +
-          (
-            data.mode === 'AUTO'
-              ? 'TỰ ĐỘNG'
-              : 'THỦ CÔNG'
-          ) + ' lên Cloud.'
-        );
-      }
-      catch (error) {
-        addLog('❌ ' + error.message);
-      }
-      finally {
-        modePending = false;
-        updateModeUI(currentMode);
-      }
-    }
-
-    // ================= CHO AN THU CONG =================
-
-    async function feedFish() {
-      if (
-        feedPending ||
-        currentMode === 'auto' ||
-        espState !== 'ONLINE'
-      ) {
-        return;
-      }
-
-      feedPending = true;
-      updateModeUI(currentMode);
-
-      addLog(
-        'Đã gửi yêu cầu cho ăn, ' +
-        'chờ ESP32 xác nhận...'
-      );
-
-      try {
-        const result = await api(
-          '/api/feed',
-          { method: 'POST' }
-        );
-
-        if (result.event) {
-          showFeedEvent(result.event);
-        }
-      }
-      catch (error) {
-        addLog('⚠️ ' + error.message);
-      }
-      finally {
-        feedPending = false;
-        updateModeUI(currentMode);
-      }
-    }
-
-    // ================= THEM LICH =================
-
-    async function addSchedule() {
-      if (schedulePending) return;
-
-      const input = document.getElementById('timeInput');
-      const time = input.value;
-
-      if (!time) {
-        addLog('Vui lòng chọn giờ.');
-        return;
-      }
-
-      if (schedules.includes(time)) {
-        addLog('Giờ này đã có trong danh sách.');
-        return;
-      }
-
-      if (schedules.length >= 20) {
-        addLog('Danh sách đã đủ tối đa 20 giờ.');
-        return;
-      }
-
-      schedulePending = true;
-      updateScheduleUI();
-
-      try {
-        const result = await api(
-          '/api/schedules',
-          {
-            method: 'POST',
-
-            headers: {
-              'Content-Type': 'application/json'
-            },
-
-            body: JSON.stringify({ time })
-          }
-        );
-
-        schedules = result.schedules;
-        input.value = '';
-        updateScheduleUI();
-
-        addLog(
-          '✅ Đã lưu lịch ' +
-          time +
-          ' lên Cloud. ' + (result.mqttConnected ? 'Đang đồng bộ MQTT; chưa có ACK lịch.' : 'MQTT mất kết nối; sẽ đồng bộ lại.')
-        );
-      }
-      catch (error) {
-        addLog('❌ ' + error.message);
-      }
-      finally {
-        schedulePending = false;
-        updateScheduleUI();
-      }
-    }
-
-    // ================= XOA LICH =================
-
-    async function removeSchedule(time) {
-      if (schedulePending) return;
-
-      schedulePending = true;
-      updateScheduleUI();
-
-      try {
-        const result = await api(
-          '/api/schedules/' +
-          encodeURIComponent(time),
-          { method: 'DELETE' }
-        );
-
-        schedules = result.schedules;
-        updateScheduleUI();
-
-        addLog(
-          '✅ Đã xóa lịch ' +
-          time +
-          ' khỏi Cloud. ' + (result.mqttConnected ? 'Đang đồng bộ MQTT; chưa có ACK lịch.' : 'MQTT mất kết nối; sẽ đồng bộ lại.')
-        );
-      }
-      catch (error) {
-        addLog('❌ ' + error.message);
-      }
-      finally {
-        schedulePending = false;
-        updateScheduleUI();
-      }
-    }
-
-    // ================= NHAT KY CHO AN =================
-
-    function showFeedEvent(event) {
-      if (
-        !event ||
-        !event.id ||
-        shownFeedIds.has(event.id)
-      ) {
-        return;
-      }
-
-      shownFeedIds.add(event.id);
-
-      if (shownFeedIds.size > 500) {
-        shownFeedIds.clear();
-      }
-
-      if (event.status === 'DONE') {
-        addLog(
-          '✅ ESP32 đã phát đủ lệnh bước (' +
-          (
-            event.source === 'AUTO'
-              ? 'tự động'
-              : 'thủ công'
-          ) +
-          ').'
-        );
-      }
-      else {
-        addLog(
-          '❌ ESP32 báo lỗi khi thực hiện lệnh cho ăn.'
-        );
-      }
-    }
-
-    // ================= CAP NHAT TRANG THAI =================
-
-    async function refreshStatus() {
-      if (statusRefreshing) return;
-      statusRefreshing = true;
-
-      try {
-        const data = await api('/api/status');
-
-        const status = document.getElementById(
-          'connectionState'
-        );
-
-        status.textContent =
-          data.mqttConnected
-            ? '● Cloud và MQTT đang kết nối'
-            : '● Cloud hoạt động, MQTT mất kết nối';
-
-        status.style.color =
-          data.mqttConnected
-            ? '#218838'
-            : '#dc3545';
-
-        document.getElementById(
-          'revisionState'
-        ).textContent =
-          '☁️ Upstash Redis • ' +
-          (Array.isArray(data.schedules) ? data.schedules.length : 0) +
-          '/20 lịch • Phiên bản: ' + data.revision;
-
-        if (
-          data.mode &&
-          data.mode.toLowerCase() !== currentMode
-        ) {
-          updateModeUI(data.mode);
-        }
-
-        if (
-          Array.isArray(data.schedules) &&
-          JSON.stringify(data.schedules) !==
-          JSON.stringify(schedules)
-        ) {
-          schedules = data.schedules;
-          updateScheduleUI();
-
-          if (loadedOnce) {
-            addLog(
-              '🔄 Lịch đã đồng bộ từ Cloud.'
-            );
-          }
-        }
-
-        loadedOnce = true;
-
-        // Trang thai ESP32.
-        renderEsp(data);
-
-        // ACS712.
-        renderMotor(data.motor);
-
-        // HC-SR04.
-        const food = document.getElementById(
-          'foodProgress'
-        );
-
-        const warning = document.getElementById(
-          'warningText'
-        );
-
-        const stale =
-          !data.foodLevelAt ||
-          Date.now() - data.foodLevelAt > 15000;
-
-        if (
-          data.foodLevel == null ||
-          stale
-        ) {
-          food.style.width = '100%';
-          food.style.background = '#888';
-
-          food.textContent =
-            '--% (chưa có dữ liệu mới)';
-
-          warning.style.display = 'none';
-        }
-        else {
-          const level = data.foodLevel;
-
-          food.style.width = level + '%';
-
-          food.style.background =
-            level <= 25
-              ? '#dc3545'
-              : '#28a745';
-
-          food.textContent = level + '%';
-
-          warning.style.display =
-            level <= 25
-              ? 'block'
-              : 'none';
-        }
-      }
-      catch (error) {
-        const status = document.getElementById(
-          'connectionState'
-        );
-
-        status.textContent =
-          '● Không kết nối được Web Server';
-
-        status.style.color = '#dc3545';
-
-        const esp = document.getElementById(
-          'espStatus'
-        );
-
-        esp.className = 'status';
-
-        esp.textContent =
-          '● Không xác định được trạng thái ESP32';
-
-        espState = 'UNKNOWN';
-        updateModeUI(currentMode);
-      }
-      finally {
-        statusRefreshing = false;
-      }
-    }
-
-    // ================= CAP NHAT NHAT KY =================
-
-    async function refreshActivity() {
-      if (activityRefreshing) return;
-      activityRefreshing = true;
-
-      try {
-        const data = await api(
-          '/api/activity?after=' + lastActivitySeq
-        );
-
-        for (const event of data.events || []) {
-          lastActivitySeq = Math.max(
-            lastActivitySeq,
-            event.seq
-          );
-
-          if (event.type === 'feed') {
-            showFeedEvent(event);
-          }
-
-          if (event.type === 'motor_warning') {
-            addLog(
-              '⚠️ Dòng điện cao – có nguy cơ kẹt! ' +
-              'Rolling MAX: ' +
-              Number(
-                event.rolling_max_mA
-              ).toFixed(2) +
-              ' mA.'
-            );
-          }
-
-          if (
-            event.type === 'device_status' &&
-            event.state === 'OFFLINE' &&
-            lastEspState !== 'OFFLINE'
-          ) {
-            addLog(
-              '⚠️ ESP32 mất kết nối.'
-            );
-          }
-        }
-      }
-      catch {
-        // Thu lai trong chu ky tiep theo.
-      }
-      finally {
-        activityRefreshing = false;
-      }
-    }
-
-    // ================= LICH SU CHO AN CLOUD =================
-    let historyRefreshing = false;
-    const historyTime = value => {
-      if (!value || !Number.isFinite(Date.parse(value))) return 'Không xác định';
-      return new Date(value).toLocaleString('vi-VN', {
-        timeZone: 'Asia/Ho_Chi_Minh', hour12: false
-      });
-    };
-    const historyNumber = (value, decimals = 2) =>
-      typeof value === 'number' && Number.isFinite(value) ? value.toFixed(decimals) : '--';
-
-    async function refreshHistory() {
-      if (historyRefreshing) return;
-      historyRefreshing = true;
-      const state = document.getElementById('historyState');
-      const list = document.getElementById('historyContent');
-      const button = document.getElementById('historyRefresh');
-      const select = document.getElementById('historyLimit');
-      button.disabled = true;
-      select.disabled = true;
-      try {
-        const data = await api('/api/feeding-history?limit=' + select.value, {
-          signal: AbortSignal.timeout(12000)
-        });
-        if (!Array.isArray(data.events)) throw new Error('Dữ liệu lịch sử không hợp lệ.');
-        const sorted = [...data.events].sort((a,b) =>
-          Date.parse(b.occurredAt || b.receivedAt) - Date.parse(a.occurredAt || a.receivedAt));
-        const fragment = document.createDocumentFragment();
-        for (const e of sorted) {
-          const item = document.createElement('div');
-          item.className = 'history-item';
-          const title = document.createElement('strong');
-          title.className = e.status === 'DONE' ? 'history-ok' : 'history-error';
-          title.textContent = (e.status === 'DONE' ? '✓ Đã phát đủ lệnh bước' : '⚠ Không hoàn thành') +
-            ' • ' + ({WEB:'Web/App qua MQTT',BUTTON:'Nút nhấn',AUTO:'Lịch tự động'}[e.source] || e.source);
-          const time = document.createElement('div');
-          time.textContent = 'Thực hiện: ' + historyTime(e.occurredAt);
-          const motor = document.createElement('div');
-          motor.className = 'history-meta';
-          motor.textContent = 'ACS712: ' + historyNumber(e.current_mA) + ' mA • Rolling MAX: ' +
-            historyNumber(e.rolling_max_mA) + ' mA • ' + e.motorState;
-          const detail = document.createElement('div');
-          detail.className = 'history-meta';
-          detail.textContent = 'Nguồn: ' + historyNumber(typeof e.vcc_mV === 'number' ? e.vcc_mV / 1000 : null, 3) +
-            ' V • Số bước: ' + e.steps;
-          const sync = document.createElement('div');
-          sync.className = 'history-meta';
-          sync.textContent = (e.offline ? 'Ghi khi mất kết nối • ' : '') + 'Cloud đã lưu: ' + historyTime(e.receivedAt);
-          item.append(title, time, motor, detail, sync);
-          fragment.appendChild(item);
-        }
-        list.replaceChildren(fragment);
-        state.textContent = sorted.length ? 'Đã tải ' + sorted.length + ' bản ghi • Cập nhật: ' + historyTime(new Date().toISOString()) :
-          'Chưa có lịch sử. Dữ liệu được ghi từ khi nạp firmware mới.';
-      } catch (err) {
-        state.textContent = '⚠ ' + err.message + ' (giữ dữ liệu hiển thị trước đó nếu có)';
-      } finally {
-        historyRefreshing = false;
-        button.disabled = false;
-        select.disabled = false;
-      }
-    }
-
-    // ================= KHOI DONG WEB =================
-
-    updateClock();
+  } finally {
+    modePending = false;
     updateModeUI(currentMode);
+  }
+}
 
+// ================= KET NOI =================
+
+function renderEsp(data) {
+
+  const state = data.espStatus || 'UNKNOWN';
+  const box = $('espStatus');
+
+  espState = state;
+
+  if (state === 'ONLINE') {
+
+    box.className = 'status online';
+    box.textContent = '● ESP32 TRỰC TUYẾN';
+
+  } else if (state === 'OFFLINE') {
+
+    box.className = 'status offline';
+    box.textContent =
+      '⚠️ ESP32 MẤT KẾT NỐI – Kiểm tra Wi-Fi hoặc nguồn.';
+
+  } else {
+
+    box.className = 'status';
+    box.textContent = '● Chưa xác định trạng thái ESP32';
+  }
+
+  if (lastEspState !== null && lastEspState !== state) {
+
+    if (state === 'OFFLINE') {
+      addLog('⚠️ ESP32 mất kết nối.');
+    }
+
+    if (state === 'ONLINE' && lastEspState === 'OFFLINE') {
+      addLog('✅ ESP32 đã kết nối trở lại.');
+    }
+  }
+
+  lastEspState = state;
+
+  updateModeUI(currentMode);
+}
+
+// ================= DONG BO LICH =================
+
+function renderScheduleSync(data) {
+
+  const box = $('scheduleSync');
+
+  const state = data.scheduleSync || 'UNKNOWN';
+
+  if (state === 'SYNCED') {
+
+    box.className = 'status normal';
+    box.textContent = '✓ ESP32 đã đồng bộ lịch';
+
+  } else if (state === 'PENDING') {
+
+    box.className = 'status watch';
+    box.textContent = '⏳ Đang chờ đồng bộ lịch';
+
+    if (Number.isInteger(data.schedulePending) &&
+        data.schedulePending > 0) {
+
+      box.textContent +=
+        ' • ' + data.schedulePending + ' thao tác chờ';
+    }
+
+  } else {
+
+    box.className = 'status';
+    box.textContent = '● Chưa xác nhận đồng bộ với ESP32';
+  }
+
+  if (
+    lastSyncState !== null &&
+    lastSyncState !== 'SYNCED' &&
+    state === 'SYNCED'
+  ) {
+    addLog('✅ ESP32 đã xác nhận đồng bộ lịch.');
+  }
+
+  lastSyncState = state;
+}
+
+// ================= ACS712 =================
+
+function renderMotor(m) {
+
+  const box = $('motorState');
+
+  if (!m) {
+
+    box.className = 'status';
+    box.textContent = 'Chưa có kết quả đo từ ESP32';
+
+    $('motorAverage').textContent = '-- mA';
+    $('motorRolling').textContent = '-- mA';
+    $('motorVoltage').textContent = '-- V';
+    $('motorAge').textContent = 'Lần đo gần nhất: --:--';
+
+    return;
+  }
+
+  $('motorAverage').textContent =
+    Number(m.current_mA).toFixed(2) + ' mA';
+
+  $('motorRolling').textContent =
+    Number(m.rolling_max_mA).toFixed(2) + ' mA';
+
+  $('motorVoltage').textContent =
+    (Number(m.vcc_mV) / 1000).toFixed(3) + ' V';
+
+  $('motorThreshold').textContent =
+    Number(m.threshold_mA ?? 280).toFixed(0) + ' mA';
+
+  $('motorAge').textContent =
+    'Lần đo gần nhất: ' + (m.time || '--:--');
+
+  if (m.state === 'HIGH_CURRENT_RISK') {
+
+    box.className = 'status warning';
+
+    box.textContent =
+      '⚠️ DÒNG ĐIỆN CAO – CÓ NGUY CƠ KẸT CƠ CẤU. ' +
+      'Hãy kiểm tra đĩa quay và động cơ.';
+
+  } else if (m.state === 'WATCH') {
+
+    box.className = 'status watch';
+    box.textContent = '⚠️ Dòng điện gần ngưỡng cao, cần theo dõi.';
+
+  } else if (m.state === 'NORMAL') {
+
+    box.className = 'status normal';
+    box.textContent = '✓ Dòng điện trong vùng tham chiếu.';
+
+  } else {
+
+    box.className = 'status warning';
+    box.textContent =
+      'Trạng thái: ' + m.state + ' – vui lòng kiểm tra.';
+  }
+}
+
+// ================= HIEN THI LICH =================
+
+function updateScheduleUI() {
+
+  const list = $('scheduleList');
+  const addButton = $('btnAddSchedule');
+
+  list.textContent = '';
+
+  addButton.disabled =
+    schedulePending || schedules.length >= 20;
+
+  addButton.textContent =
+    schedules.length >= 20
+      ? 'Đã đủ 20 giờ'
+      : schedulePending
+        ? 'ĐANG LƯU...'
+        : 'Thêm Giờ';
+
+  if (schedules.length === 0) {
+
+    const empty = document.createElement('li');
+
+    empty.className = 'empty-schedule';
+    empty.textContent = 'Chưa có lịch cho ăn nào.';
+
+    list.appendChild(empty);
+    return;
+  }
+
+  for (const time of schedules) {
+
+    const li = document.createElement('li');
+    const label = document.createElement('span');
+    const del = document.createElement('button');
+
+    label.textContent = time;
+
+    del.className = 'delete';
+    del.textContent = schedulePending ? '...' : 'Xóa';
+    del.disabled = schedulePending;
+    del.onclick = () => removeSchedule(time);
+
+    li.append(label, del);
+    list.appendChild(li);
+  }
+}
+
+// ================= THEM LICH =================
+
+async function addSchedule() {
+
+  if (schedulePending) return;
+
+  const input = $('timeInput');
+  const time = input.value;
+
+  if (!time) {
+    addLog('Vui lòng chọn giờ.');
+    return;
+  }
+
+  if (schedules.includes(time)) {
+    addLog('Giờ này đã tồn tại.');
+    return;
+  }
+
+  if (schedules.length >= 20) {
+    addLog('Danh sách đã đủ 20 lịch.');
+    return;
+  }
+
+  schedulePending = true;
+  updateScheduleUI();
+
+  try {
+
+    const result = await api('/api/schedules', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ time })
+    });
+
+    schedules = result.schedules;
+    input.value = '';
+
+    addLog('✅ Đã lưu lịch ' + time + ' lên Cloud.');
+
+    renderScheduleSync({
+      scheduleSync: 'PENDING'
+    });
+
+  } catch (err) {
+    addLog('❌ ' + err.message);
+
+  } finally {
+    schedulePending = false;
+    updateScheduleUI();
     refreshStatus();
-    refreshActivity();
-    document.getElementById('historyRefresh').addEventListener('click', refreshHistory);
-    document.getElementById('historyLimit').addEventListener('change', refreshHistory);
+  }
+}
+
+// ================= XOA LICH =================
+
+async function removeSchedule(time) {
+
+  if (schedulePending) return;
+
+  schedulePending = true;
+  updateScheduleUI();
+
+  try {
+
+    const result = await api(
+      '/api/schedules/' + encodeURIComponent(time),
+      { method: 'DELETE' }
+    );
+
+    schedules = result.schedules;
+
+    addLog('✅ Đã xóa lịch ' + time + ' khỏi Cloud.');
+
+    renderScheduleSync({
+      scheduleSync: 'PENDING'
+    });
+
+  } catch (err) {
+    addLog('❌ ' + err.message);
+
+  } finally {
+    schedulePending = false;
+    updateScheduleUI();
+    refreshStatus();
+  }
+}
+
+// ================= CHO AN =================
+
+function showFeedEvent(event) {
+
+  if (!event || !event.id || shownFeedIds.has(event.id)) {
+    return;
+  }
+
+  shownFeedIds.add(event.id);
+
+  if (shownFeedIds.size > 500) {
+    shownFeedIds.delete(shownFeedIds.values().next().value);
+  }
+
+  if (event.status === 'DONE') {
+
+    addLog(
+      '✅ ESP32 đã phát đủ lệnh bước (' +
+      (event.source === 'AUTO' ? 'tự động' : 'thủ công') +
+      ').'
+    );
+
+  } else {
+    addLog('❌ ESP32 báo lỗi khi thực hiện lệnh cho ăn.');
+  }
+}
+
+async function feedFish() {
+
+  if (
+    feedPending ||
+    currentMode === 'auto' ||
+    espState !== 'ONLINE'
+  ) return;
+
+  feedPending = true;
+  updateModeUI(currentMode);
+
+  addLog('Đã gửi yêu cầu cho ăn, chờ ESP32 xác nhận...');
+
+  try {
+
+    const result = await api('/api/feed', {
+      method: 'POST'
+    });
+
+    if (result.event) showFeedEvent(result.event);
+
     refreshHistory();
-    setInterval(refreshHistory, 15000);
 
-    setInterval(updateClock, 1000);
+  } catch (err) {
+    addLog('⚠️ ' + err.message);
 
-    setInterval(() => {
-      refreshStatus();
-      refreshActivity();
-    }, 3000);
-  </script>
+  } finally {
+    feedPending = false;
+    updateModeUI(currentMode);
+  }
+}
+
+// ================= CAP NHAT TRANG THAI =================
+
+async function refreshStatus() {
+
+  if (statusRefreshing) return;
+  statusRefreshing = true;
+
+  try {
+
+    const data = await api('/api/status');
+
+    const status = $('connectionState');
+
+    status.textContent = data.mqttConnected
+      ? '● Cloud và MQTT đang kết nối'
+      : '● Cloud hoạt động, MQTT mất kết nối';
+
+    status.style.color = data.mqttConnected
+      ? '#218838'
+      : '#dc3545';
+
+    $('revisionState').textContent =
+      '☁️ Upstash Redis • ' +
+      (Array.isArray(data.schedules)
+        ? data.schedules.length : 0) +
+      '/20 lịch • Phiên bản: ' +
+      data.revision;
+
+    if (
+      data.mode &&
+      !modePending &&
+      data.mode.toLowerCase() !== currentMode
+    ) {
+      updateModeUI(data.mode);
+    }
+
+    if (
+      !schedulePending &&
+      Array.isArray(data.schedules) &&
+      JSON.stringify(data.schedules) !== JSON.stringify(schedules)
+    ) {
+
+      schedules = data.schedules;
+
+      updateScheduleUI();
+
+      if (loadedOnce) {
+        addLog('🔄 Danh sách lịch Cloud đã thay đổi.');
+      }
+    }
+
+    loadedOnce = true;
+
+    renderEsp(data);
+    renderScheduleSync(data);
+    renderMotor(data.motor);
+
+    const food = $('foodProgress');
+    const warning = $('warningText');
+
+    const stale =
+      !data.foodLevelAt ||
+      Date.now() - data.foodLevelAt > 15000;
+
+    if (data.foodLevel == null || stale) {
+
+      food.style.width = '100%';
+      food.style.background = '#888';
+      food.textContent = '--% (chưa có dữ liệu mới)';
+
+      warning.style.display = 'none';
+
+    } else {
+
+      const level = data.foodLevel;
+
+      food.style.width = level + '%';
+      food.style.background =
+        level <= 25 ? '#dc3545' : '#28a745';
+
+      food.textContent = level + '%';
+
+      warning.style.display =
+        level <= 25 ? 'block' : 'none';
+    }
+
+  } catch (err) {
+
+    $('connectionState').textContent =
+      '● Không kết nối được Web Server';
+
+    $('connectionState').style.color = '#dc3545';
+
+    renderEsp({ espStatus: 'UNKNOWN' });
+    renderScheduleSync({ scheduleSync: 'UNKNOWN' });
+
+  } finally {
+    statusRefreshing = false;
+  }
+}
+
+// ================= CAP NHAT NHAT KY =================
+
+async function refreshActivity() {
+
+  if (activityRefreshing) return;
+  activityRefreshing = true;
+
+  try {
+
+    const data = await api('/api/activity?after=' + lastActivitySeq);
+
+    for (const event of data.events || []) {
+
+      lastActivitySeq = Math.max(lastActivitySeq, event.seq);
+
+      if (event.type === 'feed') {
+        showFeedEvent(event);
+      }
+
+      if (event.type === 'motor_warning') {
+
+        addLog(
+          '⚠️ Dòng điện cao – nguy cơ kẹt! Rolling MAX: ' +
+          Number(event.rolling_max_mA).toFixed(2) + ' mA.'
+        );
+      }
+
+      if (
+        event.type === 'device_status' &&
+        event.state === 'OFFLINE' &&
+        lastEspState !== 'OFFLINE'
+      ) {
+        addLog('⚠️ ESP32 mất kết nối.');
+      }
+    }
+
+  } catch {
+    // Thu lai trong chu ky sau.
+
+  } finally {
+    activityRefreshing = false;
+  }
+}
+
+// ================= LICH SU CLOUD =================
+
+function historyTime(value) {
+
+  if (!value || !Number.isFinite(Date.parse(value))) {
+    return 'Không xác định';
+  }
+
+  return new Date(value).toLocaleString(
+    'vi-VN',
+    {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      hour12: false
+    }
+  );
+}
+
+function historyNumber(value, decimals = 2) {
+  return typeof value === 'number' &&
+    Number.isFinite(value)
+      ? value.toFixed(decimals)
+      : '--';
+}
+
+async function refreshHistory() {
+
+  if (historyRefreshing) return;
+
+  historyRefreshing = true;
+
+  const state = $('historyState');
+  const list = $('historyContent');
+  const button = $('historyRefresh');
+  const select = $('historyLimit');
+
+  button.disabled = true;
+  select.disabled = true;
+
+  try {
+
+    const data = await api(
+      '/api/feeding-history?limit=' + select.value,
+      { signal: AbortSignal.timeout(12000) }
+    );
+
+    if (!Array.isArray(data.events)) {
+      throw new Error('Dữ liệu lịch sử không hợp lệ.');
+    }
+
+    const sorted = [...data.events].sort((a, b) =>
+      Date.parse(b.occurredAt || b.receivedAt) -
+      Date.parse(a.occurredAt || a.receivedAt)
+    );
+
+    const fragment = document.createDocumentFragment();
+
+    for (const e of sorted) {
+
+      const item = document.createElement('div');
+      item.className = 'history-item';
+
+      const title = document.createElement('strong');
+
+      title.className = e.status === 'DONE'
+        ? 'history-ok'
+        : 'history-error';
+
+      title.textContent =
+        (e.status === 'DONE'
+          ? '✓ Đã phát đủ lệnh bước'
+          : '⚠ Không hoàn thành') +
+        ' • ' +
+        ({
+          WEB: 'Web/App qua MQTT',
+          BUTTON: 'Nút nhấn',
+          AUTO: 'Lịch tự động'
+        }[e.source] || e.source);
+
+      const time = document.createElement('div');
+      time.textContent = 'Thực hiện: ' + historyTime(e.occurredAt);
+
+      const motor = document.createElement('div');
+      motor.className = 'history-meta';
+
+      motor.textContent =
+        'ACS712: ' + historyNumber(e.current_mA) +
+        ' mA • Rolling MAX: ' +
+        historyNumber(e.rolling_max_mA) +
+        ' mA • ' + e.motorState;
+
+      const detail = document.createElement('div');
+      detail.className = 'history-meta';
+
+      detail.textContent =
+        'Nguồn: ' +
+        historyNumber(
+          typeof e.vcc_mV === 'number'
+            ? e.vcc_mV / 1000 : null, 3
+        ) +
+        ' V • Số bước: ' + e.steps;
+
+      const sync = document.createElement('div');
+      sync.className = 'history-meta';
+
+      sync.textContent =
+        (e.offline ? 'Ghi khi mất kết nối • ' : '') +
+        'Cloud đã lưu: ' + historyTime(e.receivedAt);
+
+      item.append(title, time, motor, detail, sync);
+      fragment.appendChild(item);
+    }
+
+    list.replaceChildren(fragment);
+
+    state.textContent = sorted.length
+      ? 'Đã tải ' + sorted.length + ' bản ghi • ' +
+        historyTime(new Date().toISOString())
+      : 'Chưa có lịch sử cho ăn.';
+
+  } catch (err) {
+
+    state.textContent =
+      '⚠ ' + err.message + ' (giữ dữ liệu trước đó nếu có)';
+
+  } finally {
+
+    historyRefreshing = false;
+    button.disabled = false;
+    select.disabled = false;
+  }
+}
+
+// ================= KHOI DONG =================
+
+updateClock();
+updateModeUI(currentMode);
+updateScheduleUI();
+
+refreshStatus();
+refreshActivity();
+refreshHistory();
+
+$('historyRefresh').addEventListener('click', refreshHistory);
+$('historyLimit').addEventListener('change', refreshHistory);
+
+setInterval(updateClock, 1000);
+
+setInterval(() => {
+  refreshStatus();
+  refreshActivity();
+}, 3000);
+
+setInterval(refreshHistory, 15000);
+
+</script>
 </body>
 </html>
