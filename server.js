@@ -9,35 +9,23 @@ const crypto = require('crypto');
 // ================= CAU HINH =================
 
 const PORT = Number(process.env.PORT) || 3001;
-
-const REDIS_URL =
-  (process.env.UPSTASH_REDIS_REST_URL || '')
-    .replace(/\/$/, '');
-
-const REDIS_TOKEN =
-  process.env.UPSTASH_REDIS_REST_TOKEN || '';
-
+const REDIS_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$/, '');
+const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const REDIS_KEY = 'becamolly:settings:v2';
-
-const MQTT_PREFIX =
-  process.env.MOLLY_MQTT_PREFIX || 'molly_tank';
-
-const ADMIN_PIN =
-  process.env.MOLLY_ADMIN_PIN || '';
+const MQTT_PREFIX = process.env.MOLLY_MQTT_PREFIX || 'molly_tank';
+const ADMIN_PIN = process.env.MOLLY_ADMIN_PIN || '';
 
 const MAX_SCHEDULES = 20;
 const FEED_TIMEOUT_MS = 15000;
-
-// Sau 20 giay khong co heartbeat: OFFLINE.
 const ESP_OFFLINE_AFTER_MS = 20000;
+const HISTORY_LIMIT = 500;
 
-if (!REDIS_URL.startsWith('https://') ||
-    !REDIS_TOKEN) {
+if (!REDIS_URL.startsWith('https://') || !REDIS_TOKEN) {
   console.error('THIEU CAU HINH UPSTASH REDIS');
   process.exit(1);
 }
 
-// ================= MQTT TOPICS =================
+// ================= MQTT =================
 
 const TOPIC = {
   control: `${MQTT_PREFIX}/control`,
@@ -49,7 +37,11 @@ const TOPIC = {
   setTime: `${MQTT_PREFIX}/set_time`,
   schedules: `${MQTT_PREFIX}/schedules`,
   history: `${MQTT_PREFIX}/history/event`,
-  historyAck: `${MQTT_PREFIX}/history/ack`
+  historyAck: `${MQTT_PREFIX}/history/ack`,
+  scheduleOp: `${MQTT_PREFIX}/schedule/op`,
+  scheduleState: `${MQTT_PREFIX}/schedule/state`,
+  scheduleAck: `${MQTT_PREFIX}/schedule/ack`,
+  scheduleApplied: `${MQTT_PREFIX}/schedule/applied`
 };
 
 // ================= EXPRESS =================
@@ -57,7 +49,6 @@ const TOPIC = {
 const app = express();
 
 app.disable('x-powered-by');
-
 app.use(express.json({ limit: '10kb' }));
 
 app.use((req, res, next) => {
@@ -70,6 +61,7 @@ app.use((req, res, next) => {
 let settings;
 let client;
 let writeQueue = Promise.resolve();
+let appliedSchedule = null;
 
 let foodLevel = null;
 let foodUpdatedAt = null;
@@ -78,7 +70,6 @@ let motorStatus = null;
 let motorUpdatedAt = null;
 let lastMotorId = null;
 
-// Trang thai ESP32 khac voi ket noi MQTT cua Render.
 let lastEspHeartbeatAt = null;
 let lastEspSignal = 'UNKNOWN';
 let espObserveSince = Date.now();
@@ -90,36 +81,56 @@ const activities = [];
 const pendingFeeds = new Map();
 const confirmedIds = new Set();
 
-// ================= KIEM TRA GIO =================
+const MOTOR_STATES = [
+  'NORMAL',
+  'WATCH',
+  'HIGH_CURRENT_RISK',
+  'BENCH_TEST',
+  'SENSOR_FAULT',
+  'ROTATION_TIMEOUT',
+  'BUSY'
+];
 
 function validTime(t) {
-  return (
-    typeof t === 'string' &&
-    /^([01]\d|2[0-3]):[0-5]\d$/.test(t)
-  );
+  return typeof t === 'string' &&
+    /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
 }
 
-// ================= UPSTASH REDIS =================
+function validId(id) {
+  return typeof id === 'string' &&
+    /^[a-zA-Z0-9_-]{1,80}$/.test(id);
+}
+
+// ================= REDIS =================
 
 function normalize(value) {
-  if (!value ||
-      typeof value !== 'object' ||
-      !Array.isArray(value.schedules) ||
-      !['AUTO', 'MANUAL'].includes(value.mode) ||
-      value.schedules.length > MAX_SCHEDULES ||
-      !value.schedules.every(validTime)) {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !Array.isArray(value.schedules) ||
+    !['AUTO', 'MANUAL'].includes(value.mode) ||
+    value.schedules.length > MAX_SCHEDULES ||
+    !value.schedules.every(validTime)
+  ) {
     throw new Error('Du lieu Redis khong hop le');
   }
 
   return {
     mode: value.mode,
-    schedules:
-      [...new Set(value.schedules)].sort(),
+    schedules: [...new Set(value.schedules)].sort(),
+
+    localOps: Array.isArray(value.localOps)
+      ? value.localOps.filter(x =>
+          x &&
+          /^[a-f0-9]{32}$/.test(x.id) &&
+          ['OK', 'FULL'].includes(x.status)
+        ).slice(-128)
+      : [],
+
     revision:
       Number.isSafeInteger(value.revision) &&
       value.revision >= 0
-        ? value.revision
-        : 0
+        ? value.revision : 0
   };
 }
 
@@ -133,14 +144,11 @@ async function redisCommand(...parts) {
     },
 
     body: JSON.stringify(parts),
-
     signal: AbortSignal.timeout(10000)
   });
 
   if (!response.ok) {
-    throw new Error(
-      `Upstash HTTP ${response.status}`
-    );
+    throw new Error(`Upstash HTTP ${response.status}`);
   }
 
   const payload = await response.json();
@@ -152,92 +160,186 @@ async function redisCommand(...parts) {
   return payload.result;
 }
 
-// ================= LICH SU CHO AN BEN VUNG =================
-const HISTORY_LIMIT = 500;
+// ================= LICH SU CHO AN =================
+
 const HISTORY_KEYS = [
   `becamolly:{${MQTT_PREFIX}:feeding-history}:data:v2`,
   `becamolly:{${MQTT_PREFIX}:feeding-history}:order:v2`
 ];
+
 const historyProcessing = new Set();
+
 const HISTORY_SAVE = `
 local existing = redis.call('HGET', KEYS[1], ARGV[1])
+
 if existing then
-  if cjson.decode(existing).raw == ARGV[2] then return 1 else return -1 end
+  if cjson.decode(existing).raw == ARGV[2] then
+    return 1
+  else
+    return -1
+  end
 end
-redis.call('HSET', KEYS[1], ARGV[1], cjson.encode({raw=ARGV[2], receivedAt=ARGV[5]}))
+
+redis.call(
+  'HSET',
+  KEYS[1],
+  ARGV[1],
+  cjson.encode({
+    raw=ARGV[2],
+    receivedAt=ARGV[5]
+  })
+)
+
 redis.call('ZADD', KEYS[2], ARGV[3], ARGV[1])
-local extra = redis.call('ZCARD', KEYS[2]) - tonumber(ARGV[4])
+
+local extra =
+  redis.call('ZCARD', KEYS[2]) - tonumber(ARGV[4])
+
 if extra > 0 then
   local old = redis.call('ZRANGE', KEYS[2], 0, extra-1)
+
   for _, id in ipairs(old) do
     redis.call('HDEL', KEYS[1], id)
     redis.call('ZREM', KEYS[2], id)
   end
 end
-return 1`;
 
-// One atomic read avoids races between history retention and reading.
+return 1
+`;
+
 const HISTORY_READ = `
-local ids = redis.call('ZREVRANGE', KEYS[2], 0, tonumber(ARGV[1])-1)
+local ids = redis.call(
+  'ZREVRANGE', KEYS[2], 0, tonumber(ARGV[1])-1
+)
+
 local rows = {}
+
 for _, id in ipairs(ids) do
   local row = redis.call('HGET', KEYS[1], id)
-  if row then table.insert(rows, row) end
+
+  if row then
+    table.insert(rows, row)
+  end
 end
-return rows`;
+
+return rows
+`;
 
 function validateHistory(raw) {
-  if (Buffer.byteLength(raw) > 700) throw Error('history payload too large');
+  if (Buffer.byteLength(raw) > 700) {
+    throw new Error('history payload too large');
+  }
+
   const e = JSON.parse(raw);
-  const states = ['NORMAL','WATCH','HIGH_CURRENT_RISK','BENCH_TEST','SENSOR_FAULT','ROTATION_TIMEOUT','BUSY'];
-  if (!e || typeof e !== 'object' || Array.isArray(e) ||
-      typeof e.id !== 'string' || !/^[a-f0-9]{32}$/.test(e.id) ||
-      typeof e.commandId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(e.commandId) ||
-      !['WEB','BUTTON','AUTO'].includes(e.source) || !['DONE','ERROR'].includes(e.status) ||
-      typeof e.offline !== 'boolean' || !states.includes(e.motorState) ||
-      !['current_mA','rolling_max_mA','vcc_mV'].every(k => e[k] === null || Number.isFinite(e[k])) ||
-      !Number.isInteger(e.steps) || e.steps < 0 || e.steps > 100000 ||
-      !(e.occurredAt === null || (typeof e.occurredAt === 'string' &&
-        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+07:00$/.test(e.occurredAt) &&
-        Number.isFinite(Date.parse(e.occurredAt))))) throw Error('invalid history event');
+
+  if (
+    !e ||
+    typeof e !== 'object' ||
+    Array.isArray(e) ||
+    typeof e.id !== 'string' ||
+    !/^[a-f0-9]{32}$/.test(e.id) ||
+    !validId(e.commandId) ||
+    !['WEB', 'BUTTON', 'AUTO'].includes(e.source) ||
+    !['DONE', 'ERROR'].includes(e.status) ||
+    typeof e.offline !== 'boolean' ||
+    !MOTOR_STATES.includes(e.motorState) ||
+    !['current_mA', 'rolling_max_mA', 'vcc_mV']
+      .every(k => e[k] === null || Number.isFinite(e[k])) ||
+    !Number.isInteger(e.steps) ||
+    e.steps < 0 ||
+    e.steps > 100000 ||
+    !(
+      e.occurredAt === null ||
+      (
+        typeof e.occurredAt === 'string' &&
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+07:00$/
+          .test(e.occurredAt) &&
+        Number.isFinite(Date.parse(e.occurredAt))
+      )
+    )
+  ) {
+    throw new Error('invalid history event');
+  }
+
   return e;
 }
 
 async function receiveHistory(raw) {
   let id;
+
   try {
     const e = validateHistory(raw);
+
     if (historyProcessing.has(e.id)) return;
+
     id = e.id;
     historyProcessing.add(id);
+
     const received = new Date();
-    const saved = await redisCommand('EVAL', HISTORY_SAVE, 2, ...HISTORY_KEYS,
-      id, raw, received.getTime(), HISTORY_LIMIT, received.toISOString());
-    if (Number(saved) !== 1) throw Error('history event ID conflict');
-    // ACK at application level, not just broker acknowledgement.
-    if (client && client.connected) {
-      client.publish(TOPIC.historyAck, id, {qos: 1, retain: false}, err => {
-        if (err) console.error('HISTORY ACK ERROR:', err.message);
-      });
+
+    const saved = await redisCommand(
+      'EVAL',
+      HISTORY_SAVE,
+      2,
+      ...HISTORY_KEYS,
+      id,
+      raw,
+      received.getTime(),
+      HISTORY_LIMIT,
+      received.toISOString()
+    );
+
+    if (Number(saved) !== 1) {
+      throw new Error('history event ID conflict');
     }
+
+    if (client && client.connected) {
+      client.publish(
+        TOPIC.historyAck,
+        id,
+        { qos: 1, retain: false },
+        err => {
+          if (err) console.error('HISTORY ACK ERROR:', err.message);
+        }
+      );
+    }
+
     console.log('HISTORY SAVED / ACK:', id);
+
   } catch (err) {
     console.error('HISTORY NOT ACKNOWLEDGED:', err.message);
+
   } finally {
     if (id) historyProcessing.delete(id);
   }
 }
 
-// ================= DONG BO ESP32 =================
+// ================= DONG BO LICH =================
+
+function scheduleSnapshot() {
+  return settings.revision + '|' +
+    (settings.schedules.join(',') || '-');
+}
+
+function publishScheduleState() {
+  if (!client || !client.connected) return;
+
+  client.publish(
+    TOPIC.scheduleState,
+    scheduleSnapshot(),
+    { qos: 1, retain: true }
+  );
+}
 
 function sendSettingsToEsp() {
   if (!client || !client.connected) return;
 
+  publishScheduleState();
+
+  // Giu tuong thich firmware cu.
   client.publish(
     TOPIC.schedules,
-    settings.schedules.length
-      ? settings.schedules.join(',')
-      : '-',
+    settings.schedules.join(',') || '-',
     { qos: 1, retain: true }
   );
 
@@ -248,14 +350,12 @@ function sendSettingsToEsp() {
   );
 }
 
-// ================= CAP NHAT LICH / CHE DO =================
-
 function updateSettings(mutator) {
   const work = writeQueue.then(async () => {
+
     const draft = {
-      mode: settings.mode,
-      schedules: [...settings.schedules],
-      revision: settings.revision
+      ...settings,
+      schedules: [...settings.schedules]
     };
 
     const next = mutator(draft);
@@ -263,7 +363,7 @@ function updateSettings(mutator) {
     if (
       next.mode === settings.mode &&
       JSON.stringify(next.schedules) ===
-      JSON.stringify(settings.schedules)
+        JSON.stringify(settings.schedules)
     ) {
       return settings;
     }
@@ -277,6 +377,7 @@ function updateSettings(mutator) {
     );
 
     settings = next;
+
     sendSettingsToEsp();
 
     console.log(
@@ -292,6 +393,97 @@ function updateSettings(mutator) {
   });
 
   return work;
+}
+
+// Nhan them/xoa lich tu keypad.
+
+function receiveLocalSchedule(text) {
+  const parts = text.split('|');
+
+  if (parts.length !== 3) return;
+
+  const [id, action, time] = parts;
+
+  if (
+    !/^[a-f0-9]{32}$/.test(id) ||
+    !['A', 'D'].includes(action) ||
+    !validTime(time)
+  ) return;
+
+  const work = writeQueue.then(async () => {
+
+    let entry = (settings.localOps || [])
+      .find(x => x.id === id);
+
+    if (!entry) {
+
+      const next = {
+        ...settings,
+        schedules: [...settings.schedules]
+      };
+
+      let result = 'OK';
+
+      if (
+        action === 'A' &&
+        !next.schedules.includes(time)
+      ) {
+        if (next.schedules.length >= MAX_SCHEDULES) {
+          result = 'FULL';
+        } else {
+          next.schedules.push(time);
+        }
+      }
+
+      if (action === 'D') {
+        next.schedules = next.schedules
+          .filter(x => x !== time);
+      }
+
+      next.schedules.sort();
+
+      entry = { id, status: result };
+
+      next.localOps = [
+        ...(settings.localOps || []),
+        entry
+      ].slice(-128);
+
+      next.revision = settings.revision + 1;
+
+      // Luu Redis thanh cong truoc khi ACK.
+
+      await redisCommand(
+        'SET',
+        REDIS_KEY,
+        JSON.stringify(next)
+      );
+
+      settings = next;
+
+      sendSettingsToEsp();
+    }
+
+    if (client && client.connected) {
+      client.publish(
+        TOPIC.scheduleAck,
+        id + '|' +
+          entry.status + '|' +
+          scheduleSnapshot(),
+        { qos: 1, retain: false }
+      );
+    }
+
+    console.log(
+      'LOCAL SCHEDULE ACK:',
+      id,
+      entry.status
+    );
+  });
+
+  writeQueue = work.catch(err => {
+    console.error('SCHEDULE OP ERROR:', err.message);
+  });
 }
 
 // ================= NHAT KY =================
@@ -314,46 +506,44 @@ function addActivity(event) {
 // ================= TRANG THAI ESP32 =================
 
 function getEspStatus() {
-  // Render mat MQTT: khong xac dinh duoc ESP32.
   if (!client || !client.connected) {
     return 'UNKNOWN';
   }
 
-  // Last Will hoac ban tin OFFLINE.
   if (lastEspSignal === 'OFFLINE') {
     return 'OFFLINE';
   }
 
-  // Heartbeat moi trong 20 giay.
-  if (lastEspSignal === 'ONLINE' &&
-      lastEspHeartbeatAt !== null &&
-      Date.now() - lastEspHeartbeatAt <=
-      ESP_OFFLINE_AFTER_MS) {
+  if (
+    lastEspSignal === 'ONLINE' &&
+    lastEspHeartbeatAt !== null &&
+    Date.now() - lastEspHeartbeatAt <=
+      ESP_OFFLINE_AFTER_MS
+  ) {
     return 'ONLINE';
   }
 
-  // Da tung nhan heartbeat nhung het han.
   if (lastEspHeartbeatAt !== null) {
     return 'OFFLINE';
   }
 
-  // Render moi khoi dong: cho heartbeat dau tien.
-  return (
-    Date.now() - espObserveSince >
+  return Date.now() - espObserveSince >
     ESP_OFFLINE_AFTER_MS
-  )
-    ? 'OFFLINE'
-    : 'UNKNOWN';
+      ? 'OFFLINE'
+      : 'UNKNOWN';
 }
 
 function syncEspStatusEvent() {
   const state = getEspStatus();
 
-  if (state === lastReportedEspState) {
-    return;
+  if (state !== 'ONLINE') {
+    appliedSchedule = null;
   }
 
+  if (state === lastReportedEspState) return;
+
   const previous = lastReportedEspState;
+
   lastReportedEspState = state;
 
   if (
@@ -368,27 +558,56 @@ function syncEspStatusEvent() {
   }
 }
 
-// ================= NHAN DU LIEU MQTT =================
+// ================= NHAN MQTT =================
 
 function onMqttMessage(topic, raw, packet) {
   const text = raw.toString().trim();
+  const retained = !!(packet && packet.retain);
 
+  // Nhat ky offline.
   if (topic === TOPIC.history) {
-    if (!(packet && packet.retain)) void receiveHistory(text);
+    if (!retained) void receiveHistory(text);
     return;
   }
 
-  // ----- ESP32 ONLINE / OFFLINE -----
+  // Them/xoa lich tu keypad.
+  if (topic === TOPIC.scheduleOp) {
+    if (!retained) receiveLocalSchedule(text);
+    return;
+  }
 
+  // ESP32 xac nhan da ap dung lich.
+  if (topic === TOPIC.scheduleApplied) {
+    if (!retained && /^\d+\|\d+$/.test(text)) {
+
+      const [revision, pending] =
+        text.split('|').map(Number);
+
+      if (
+        Number.isSafeInteger(revision) &&
+        Number.isSafeInteger(pending) &&
+        pending >= 0 &&
+        pending <= 20
+      ) {
+        appliedSchedule = {
+          revision,
+          pending,
+          at: Date.now()
+        };
+      }
+    }
+
+    return;
+  }
+
+  // Online/offline.
   if (topic === TOPIC.device) {
+
     if (text === 'OFFLINE') {
       lastEspSignal = 'OFFLINE';
-    }
-    else if (
-      text === 'ONLINE' &&
-      !(packet && packet.retain)
-    ) {
-      // Khong lay ONLINE retained cu lam heartbeat.
+      appliedSchedule = null;
+
+    } else if (text === 'ONLINE' && !retained) {
       lastEspHeartbeatAt = Date.now();
       lastEspSignal = 'ONLINE';
     }
@@ -397,9 +616,9 @@ function onMqttMessage(topic, raw, packet) {
     return;
   }
 
-  // ----- MUC THUC AN -----
-
+  // Muc thuc an.
   if (topic === TOPIC.food) {
+
     const number = Number(text);
 
     if (
@@ -415,33 +634,21 @@ function onMqttMessage(topic, raw, packet) {
     return;
   }
 
-  // ----- ACS712 -----
-
+  // Dong dien ACS712.
   if (topic === TOPIC.motor) {
+
     let data;
 
     try {
       data = JSON.parse(text);
-    }
-    catch {
+    } catch {
       return;
     }
 
-    const allowedStates = [
-      'NORMAL',
-      'WATCH',
-      'HIGH_CURRENT_RISK',
-      'BENCH_TEST',
-      'SENSOR_FAULT',
-      'ROTATION_TIMEOUT',
-      'BUSY'
-    ];
-
     if (
       !data ||
-      typeof data.id !== 'string' ||
-      !/^[a-zA-Z0-9_-]{1,80}$/.test(data.id) ||
-      !allowedStates.includes(data.state) ||
+      !validId(data.id) ||
+      !MOTOR_STATES.includes(data.state) ||
       !Number.isFinite(data.current_mA) ||
       !Number.isFinite(data.rolling_max_mA) ||
       !Number.isFinite(data.vcc_mV) ||
@@ -451,35 +658,29 @@ function onMqttMessage(topic, raw, packet) {
       data.rolling_max_mA > 5000 ||
       data.vcc_mV < 0 ||
       data.vcc_mV > 5500
-    ) {
-      return;
-    }
+    ) return;
 
-    // Khong ghi lap cung mot lan do.
     if (data.id === lastMotorId) return;
 
     lastMotorId = data.id;
 
     motorStatus = {
       id: data.id,
-      source:
-        data.source === 'AUTO' ? 'AUTO' : 'MANUAL',
+      source: data.source === 'AUTO' ? 'AUTO' : 'MANUAL',
       state: data.state,
       current_mA: data.current_mA,
       rolling_max_mA: data.rolling_max_mA,
       vcc_mV: data.vcc_mV,
+
       threshold_mA:
         Number.isFinite(data.threshold_mA)
-          ? data.threshold_mA
-          : 280,
+          ? data.threshold_mA : 280,
+
       samples:
         Number.isInteger(data.samples)
-          ? data.samples
-          : null,
-      time:
-        validTime(data.time)
-          ? data.time
-          : ''
+          ? data.samples : null,
+
+      time: validTime(data.time) ? data.time : ''
     };
 
     motorUpdatedAt = Date.now();
@@ -498,45 +699,37 @@ function onMqttMessage(topic, raw, packet) {
     return;
   }
 
-  // ----- KET QUA CHO AN -----
-
+  // Ket qua cho an.
   if (topic === TOPIC.result) {
+
     let data;
 
     try {
       data = JSON.parse(text);
-    }
-    catch {
+    } catch {
       return;
     }
 
     if (
       !data ||
-      typeof data.id !== 'string' ||
-      !/^[a-zA-Z0-9_-]{1,80}$/.test(data.id) ||
+      !validId(data.id) ||
       !['DONE', 'ERROR'].includes(data.status)
-    ) {
-      return;
-    }
+    ) return;
 
-    if (confirmedIds.has(data.id)) {
-      return;
-    }
+    if (confirmedIds.has(data.id)) return;
 
     confirmedIds.add(data.id);
 
     if (confirmedIds.size > 500) {
-      confirmedIds.clear();
+      confirmedIds.delete(confirmedIds.values().next().value);
     }
 
     const event = addActivity({
       type: 'feed',
       id: data.id,
       status: data.status,
-      source:
-        data.source === 'AUTO' ? 'AUTO' : 'MANUAL',
-      time:
-        validTime(data.time) ? data.time : '',
+      source: data.source === 'AUTO' ? 'AUTO' : 'MANUAL',
+      time: validTime(data.time) ? data.time : '',
       receivedAt: new Date().toISOString()
     });
 
@@ -555,19 +748,12 @@ function onMqttMessage(topic, raw, packet) {
     return;
   }
 
-  // Redis la nguon chinh cua lich va che do.
-  // Bo qua cac tin retained cu.
-  if (packet && packet.retain) return;
+  if (retained) return;
 
-  // ----- DOI CHE DO -----
-
+  // Doi che do tu nut nhan.
   if (topic === TOPIC.mode) {
-    if (
-      !['AUTO', 'MANUAL'].includes(text) ||
-      settings.mode === text
-    ) {
-      return;
-    }
+
+    if (!['AUTO', 'MANUAL'].includes(text)) return;
 
     updateSettings(draft => {
       draft.mode = text;
@@ -575,17 +761,14 @@ function onMqttMessage(topic, raw, packet) {
     }).catch(err => {
       console.error('MODE ERROR:', err.message);
     });
+
+    return;
   }
 
-  // ----- THEM LICH TU APP KHAC -----
+  // Ho tro ung dung cu.
+  if (topic === TOPIC.setTime) {
 
-  else if (topic === TOPIC.setTime) {
-    if (
-      !validTime(text) ||
-      settings.schedules.includes(text)
-    ) {
-      return;
-    }
+    if (!validTime(text)) return;
 
     updateSettings(draft => {
       if (
@@ -597,21 +780,19 @@ function onMqttMessage(topic, raw, packet) {
       }
 
       return draft;
+
     }).catch(err => {
       console.error('TIME ERROR:', err.message);
     });
   }
 }
 
-// ================= MA PIN TUY CHON =================
+// ================= MA PIN =================
 
 function requirePin(req, res, next) {
   if (!ADMIN_PIN) return next();
 
-  const submitted =
-    req.get('x-molly-pin') || '';
-
-  const a = Buffer.from(submitted);
+  const a = Buffer.from(req.get('x-molly-pin') || '');
   const b = Buffer.from(ADMIN_PIN);
 
   if (
@@ -632,20 +813,36 @@ function errorResponse(res, error) {
 
   return res.status(503).json({
     ok: false,
-    message:
-      'Không lưu được dữ liệu Cloud. ' +
-      'Lịch cũ vẫn được giữ.'
+    message: 'Không lưu được dữ liệu Cloud.'
   });
 }
 
 // ================= API TRANG THAI =================
 
 function status() {
+
+  const espStatus = getEspStatus();
+
+  const scheduleSync =
+    espStatus !== 'ONLINE' ||
+    !appliedSchedule ||
+    Date.now() - appliedSchedule.at > 15000
+      ? 'UNKNOWN'
+      : appliedSchedule.pending === 0 &&
+        appliedSchedule.revision === settings.revision
+          ? 'SYNCED'
+          : 'PENDING';
+
   return {
     mode: settings.mode,
     time: settings.schedules[0] || '',
     schedules: settings.schedules,
     revision: settings.revision,
+    scheduleSync,
+
+    schedulePending:
+      scheduleSync === 'UNKNOWN'
+        ? null : appliedSchedule.pending,
 
     foodLevel,
     foodLevelAt: foodUpdatedAt,
@@ -653,20 +850,16 @@ function status() {
     motor: motorStatus,
     motorUpdatedAt,
 
-    espStatus: getEspStatus(),
+    espStatus,
     espLastSeenAt: lastEspHeartbeatAt,
 
-    mqttConnected:
-      !!(client && client.connected),
-
+    mqttConnected: !!(client && client.connected),
     storage: 'upstash'
   };
 }
 
 app.get('/', (req, res) => {
-  res.sendFile(
-    path.join(__dirname, 'index.html')
-  );
+  res.sendFile(path.join(__dirname, 'index.html'));
 });
 
 app.get('/api/status', (req, res) => {
@@ -678,187 +871,205 @@ app.get('/status', (req, res) => {
 });
 
 app.get('/food-level', (req, res) => {
-  res.send(
-    foodLevel === null
-      ? '--'
-      : String(foodLevel)
-  );
+  res.send(foodLevel === null ? '--' : String(foodLevel));
 });
 
 app.get('/api/activity', (req, res) => {
-  const after =
-    Number(req.query.after) || 0;
+  const after = Number(req.query.after) || 0;
 
   res.json({
-    events:
-      activities.filter(x => x.seq > after)
+    events: activities.filter(x => x.seq > after)
   });
 });
 
-// Read the latest 100 synchronised records; Redis retains 500.
+// ================= API LICH SU =================
+
 app.get('/api/feeding-history', async (req, res) => {
   try {
-    const limit = Math.max(1, Math.min(HISTORY_LIMIT, Number.parseInt(req.query.limit, 10) || 100));
-    const rows = await redisCommand('EVAL', HISTORY_READ, 2, ...HISTORY_KEYS, limit);
+
+    const limit = Math.max(
+      1,
+      Math.min(
+        HISTORY_LIMIT,
+        Number.parseInt(req.query.limit, 10) || 100
+      )
+    );
+
+    const rows = await redisCommand(
+      'EVAL',
+      HISTORY_READ,
+      2,
+      ...HISTORY_KEYS,
+      limit
+    );
+
     const events = rows.map(row => {
-      const stored = typeof row === 'string' ? JSON.parse(row) : row;
-      return {...validateHistory(stored.raw), receivedAt: stored.receivedAt};
+      const stored =
+        typeof row === 'string' ? JSON.parse(row) : row;
+
+      return {
+        ...validateHistory(stored.raw),
+        receivedAt: stored.receivedAt
+      };
     });
-    res.json({events, retention: HISTORY_LIMIT});
+
+    res.json({
+      events,
+      retention: HISTORY_LIMIT
+    });
+
   } catch (err) {
     console.error('HISTORY READ ERROR:', err.message);
-    res.status(503).json({ok: false, message: 'Không đọc được lịch sử cho ăn từ Redis.'});
+
+    res.status(503).json({
+      ok: false,
+      message: 'Không đọc được lịch sử cho ăn từ Redis.'
+    });
   }
 });
 
 // ================= THEM LICH =================
 
-app.post(
-  '/api/schedules',
-  requirePin,
-  async (req, res) => {
-    const time = req.body && req.body.time;
+app.post('/api/schedules', requirePin, async (req, res) => {
 
-    if (!validTime(time)) {
+  const time = req.body && req.body.time;
+
+  if (!validTime(time)) {
+    return res.status(400).json({
+      ok: false,
+      message: 'Giờ không hợp lệ (HH:MM).'
+    });
+  }
+
+  try {
+
+    const next = await updateSettings(draft => {
+
+      if (draft.schedules.includes(time)) {
+        throw new Error('DUPLICATE');
+      }
+
+      if (draft.schedules.length >= MAX_SCHEDULES) {
+        throw new Error('LIMIT');
+      }
+
+      draft.schedules.push(time);
+      draft.schedules.sort();
+
+      return draft;
+    });
+
+    res.status(201).json({
+      ok: true,
+      schedules: next.schedules,
+      revision: next.revision,
+      mqttConnected: !!client.connected
+    });
+
+  } catch (err) {
+
+    if (err.message === 'DUPLICATE') {
+      return res.status(409).json({
+        ok: false,
+        message: 'Giờ đã tồn tại.'
+      });
+    }
+
+    if (err.message === 'LIMIT') {
       return res.status(400).json({
         ok: false,
-        message: 'Giờ không hợp lệ (HH:MM).'
+        message: 'Tối đa 20 giờ.'
       });
     }
 
-    try {
-      const next = await updateSettings(draft => {
-        if (draft.schedules.includes(time)) {
-          throw new Error('DUPLICATE');
-        }
-
-        if (
-          draft.schedules.length >= MAX_SCHEDULES
-        ) {
-          throw new Error('LIMIT');
-        }
-
-        draft.schedules.push(time);
-        draft.schedules.sort();
-
-        return draft;
-      });
-
-      res.status(201).json({
-        ok: true,
-        schedules: next.schedules,
-        revision: next.revision,
-        mqttConnected: !!client.connected
-      });
-    }
-    catch (err) {
-      if (err.message === 'DUPLICATE') {
-        return res.status(409).json({
-          ok: false,
-          message: 'Giờ đã tồn tại.'
-        });
-      }
-
-      if (err.message === 'LIMIT') {
-        return res.status(400).json({
-          ok: false,
-          message: 'Tối đa 20 giờ.'
-        });
-      }
-
-      return errorResponse(res, err);
-    }
+    return errorResponse(res, err);
   }
-);
+});
 
 // ================= XOA LICH =================
 
-app.delete(
-  '/api/schedules/:time',
-  requirePin,
-  async (req, res) => {
-    const time = req.params.time;
+app.delete('/api/schedules/:time', requirePin, async (req, res) => {
 
-    if (!validTime(time)) {
-      return res.status(400).json({
-        ok: false,
-        message: 'Giờ không hợp lệ.'
-      });
-    }
+  const time = req.params.time;
 
-    try {
-      const next = await updateSettings(draft => {
-        if (!draft.schedules.includes(time)) {
-          throw new Error('NOT_FOUND');
-        }
+  if (!validTime(time)) {
+    return res.status(400).json({
+      ok: false,
+      message: 'Giờ không hợp lệ.'
+    });
+  }
 
-        draft.schedules =
-          draft.schedules.filter(x => x !== time);
+  try {
 
-        return draft;
-      });
+    const next = await updateSettings(draft => {
 
-      res.json({
-        ok: true,
-        schedules: next.schedules,
-        revision: next.revision,
-        mqttConnected: !!client.connected
-      });
-    }
-    catch (err) {
-      if (err.message === 'NOT_FOUND') {
-        return res.status(404).json({
-          ok: false,
-          message: 'Không tìm thấy giờ.'
-        });
+      if (!draft.schedules.includes(time)) {
+        throw new Error('NOT_FOUND');
       }
 
-      return errorResponse(res, err);
-    }
-  }
-);
+      draft.schedules = draft.schedules.filter(x => x !== time);
 
-// ================= CHUYEN CHE DO =================
+      return draft;
+    });
 
-app.post(
-  '/api/mode',
-  requirePin,
-  async (req, res) => {
-    const selected =
-      String(
-        (req.body && req.body.mode) || ''
-      ).toUpperCase();
+    res.json({
+      ok: true,
+      schedules: next.schedules,
+      revision: next.revision,
+      mqttConnected: !!client.connected
+    });
 
-    if (!['AUTO', 'MANUAL'].includes(selected)) {
-      return res.status(400).json({
+  } catch (err) {
+
+    if (err.message === 'NOT_FOUND') {
+      return res.status(404).json({
         ok: false,
-        message: 'Chế độ không hợp lệ.'
+        message: 'Không tìm thấy giờ.'
       });
     }
 
-    try {
-      const next = await updateSettings(draft => {
-        draft.mode = selected;
-        return draft;
-      });
-
-      res.json({
-        ok: true,
-        mode: next.mode,
-        revision: next.revision,
-        mqttConnected: !!client.connected
-      });
-    }
-    catch (err) {
-      return errorResponse(res, err);
-    }
+    return errorResponse(res, err);
   }
-);
+});
+
+// ================= DOI CHE DO =================
+
+app.post('/api/mode', requirePin, async (req, res) => {
+
+  const selected =
+    String((req.body && req.body.mode) || '').toUpperCase();
+
+  if (!['AUTO', 'MANUAL'].includes(selected)) {
+    return res.status(400).json({
+      ok: false,
+      message: 'Chế độ không hợp lệ.'
+    });
+  }
+
+  try {
+
+    const next = await updateSettings(draft => {
+      draft.mode = selected;
+      return draft;
+    });
+
+    res.json({
+      ok: true,
+      mode: next.mode,
+      revision: next.revision,
+      mqttConnected: !!client.connected
+    });
+
+  } catch (err) {
+    return errorResponse(res, err);
+  }
+});
 
 // ================= CHO AN THU CONG =================
 
 async function feed(req, res) {
-  if (!client.connected) {
+
+  if (!client || !client.connected) {
     return res.status(503).json({
       ok: false,
       message: 'MQTT chưa kết nối.'
@@ -868,45 +1079,48 @@ async function feed(req, res) {
   if (getEspStatus() !== 'ONLINE') {
     return res.status(503).json({
       ok: false,
-      message:
-        'ESP32 chưa trực tuyến. ' +
-        'Hãy kiểm tra Wi-Fi và nguồn trước.'
+      message: 'ESP32 chưa trực tuyến.'
     });
   }
 
-  if (settings.mode === 'AUTO') {
+  if (settings.mode !== 'MANUAL') {
     return res.status(409).json({
       ok: false,
-      message:
-        'Chuyển sang Thủ công trước khi cho ăn ngay.'
+      message: 'Chuyển sang Thủ công trước khi cho ăn ngay.'
+    });
+  }
+
+  if (pendingFeeds.size > 0) {
+    return res.status(409).json({
+      ok: false,
+      message: 'Đang chờ kết quả lần cho ăn trước.'
     });
   }
 
   const id = crypto.randomUUID();
 
   const confirm = new Promise(resolve => {
+
     const timer = setTimeout(() => {
+
       pendingFeeds.delete(id);
 
       resolve({
         ok: false,
-        message:
-          'Chưa nhận xác nhận trong 15 giây. ' +
-          'Kiểm tra ESP32 trước khi thử lại.'
+        message: 'Chưa nhận xác nhận trong 15 giây. Kiểm tra thiết bị trước khi thử lại.'
       });
+
     }, FEED_TIMEOUT_MS);
 
-    pendingFeeds.set(id, {
-      resolve,
-      timer
-    });
+    pendingFeeds.set(id, { resolve, timer });
   });
 
   client.publish(
     TOPIC.control,
     'FEED:' + id,
-    { qos: 1 },
+    { qos: 1, retain: false },
     err => {
+
       if (!err) return;
 
       const pending = pendingFeeds.get(id);
@@ -917,8 +1131,7 @@ async function feed(req, res) {
 
         pending.resolve({
           ok: false,
-          message:
-            'Không gửi được lệnh MQTT.'
+          message: 'Không gửi được lệnh MQTT.'
         });
       }
     }
@@ -930,8 +1143,7 @@ async function feed(req, res) {
     return res.status(504).json({
       ok: false,
       id,
-      message:
-        result.message || 'ESP32 báo lỗi.'
+      message: result.message || 'ESP32 báo lỗi.'
     });
   }
 
@@ -939,8 +1151,7 @@ async function feed(req, res) {
     ok: true,
     id,
     event: result.event,
-    message:
-      'ESP32 đã phát đủ lệnh bước.'
+    message: 'ESP32 đã phát đủ lệnh bước.'
   });
 }
 
@@ -948,125 +1159,110 @@ app.post('/api/feed', requirePin, feed);
 
 // ================= API TUONG THICH =================
 
-// Giữ tương thích với các ứng dụng cũ.
 app.get('/feed', requirePin, feed);
 
-app.get(
-  '/set-mode/:mode',
-  requirePin,
-  async (req, res) => {
-    const selected =
-      String(req.params.mode).toUpperCase();
+app.get('/set-mode/:mode', requirePin, async (req, res) => {
 
-    if (!['AUTO', 'MANUAL'].includes(selected)) {
-      return res.status(400).send(
-        'Chế độ không hợp lệ.'
-      );
-    }
+  const selected = String(req.params.mode).toUpperCase();
 
-    try {
-      await updateSettings(draft => {
-        draft.mode = selected;
-        return draft;
-      });
-
-      res.send('Đã đổi chế độ: ' + selected);
-    }
-    catch {
-      res.status(503).send(
-        'Không lưu được lên Cloud.'
-      );
-    }
+  if (!['AUTO', 'MANUAL'].includes(selected)) {
+    return res.status(400).send('Chế độ không hợp lệ.');
   }
-);
 
-app.get(
-  '/set-time/:time',
-  requirePin,
-  async (req, res) => {
-    const time =
-      req.params.time.replace('-', ':');
+  try {
 
-    if (!validTime(time)) {
-      return res.status(400).send(
-        'Giờ không hợp lệ.'
-      );
-    }
+    await updateSettings(draft => {
+      draft.mode = selected;
+      return draft;
+    });
 
-    try {
-      await updateSettings(draft => {
-        if (!draft.schedules.includes(time)) {
-          if (draft.schedules.length >= MAX_SCHEDULES) {
-            throw new Error('LIMIT');
-          }
+    res.send('Đã đổi chế độ: ' + selected);
 
-          draft.schedules.push(time);
-          draft.schedules.sort();
+  } catch {
+    res.status(503).send('Không lưu được lên Cloud.');
+  }
+});
+
+app.get('/set-time/:time', requirePin, async (req, res) => {
+
+  const time = req.params.time.replace('-', ':');
+
+  if (!validTime(time)) {
+    return res.status(400).send('Giờ không hợp lệ.');
+  }
+
+  try {
+
+    await updateSettings(draft => {
+
+      if (!draft.schedules.includes(time)) {
+
+        if (draft.schedules.length >= MAX_SCHEDULES) {
+          throw new Error('LIMIT');
         }
 
-        return draft;
-      });
+        draft.schedules.push(time);
+        draft.schedules.sort();
+      }
 
-      res.send('Đã lưu giờ: ' + time);
-    }
-    catch {
-      res.status(503).send(
-        'Không lưu được lên Cloud.'
-      );
-    }
+      return draft;
+    });
+
+    res.send('Đã lưu giờ: ' + time);
+
+  } catch {
+    res.status(503).send('Không lưu được lên Cloud.');
   }
-);
+});
 
 // ================= KHOI DONG =================
 
 async function start() {
-  const stored = await redisCommand(
-    'GET',
-    REDIS_KEY
-  );
+
+  const stored = await redisCommand('GET', REDIS_KEY);
 
   if (stored === null) {
-    const first = {
+
+    settings = {
       mode: 'MANUAL',
       schedules: [],
-      revision: 0
+      revision: 0,
+      localOps: []
     };
 
     await redisCommand(
       'SET',
       REDIS_KEY,
-      JSON.stringify(first)
+      JSON.stringify(settings)
     );
 
-    settings = first;
+  } else {
 
-    console.log(
-      'Khoi tao cau hinh Cloud moi.'
-    );
-  }
-  else {
-    settings =
-      normalize(JSON.parse(stored));
-
-    console.log(
-      'Da khoi phuc lich tu Redis:',
-      settings
+    settings = normalize(
+      typeof stored === 'string'
+        ? JSON.parse(stored) : stored
     );
   }
+
+  console.log('CAU HINH CLOUD:', settings);
 
   client = mqtt.connect(
-    process.env.MOLLY_MQTT_URL ||
-      'mqtt://broker.hivemq.com',
+    process.env.MOLLY_MQTT_URL || 'mqtt://broker.hivemq.com',
     {
       clientId:
         'molly_cloud_' +
         crypto.randomBytes(6).toString('hex'),
+
       reconnectPeriod: 3000
     }
   );
 
   client.on('connect', () => {
+
     espObserveSince = Date.now();
+    lastEspHeartbeatAt = null;
+    lastEspSignal = 'UNKNOWN';
+    appliedSchedule = null;
 
     console.log('MQTT CONNECTED');
 
@@ -1078,20 +1274,21 @@ async function start() {
         TOPIC.result,
         TOPIC.motor,
         TOPIC.device,
-        TOPIC.history
+        TOPIC.history,
+        TOPIC.scheduleOp,
+        TOPIC.scheduleApplied
       ],
       { qos: 1 },
       err => {
+
         if (err) {
-          console.error(
-            'MQTT SUBSCRIBE ERROR:',
-            err.message
-          );
+          console.error('MQTT SUBSCRIBE ERROR:', err.message);
+          return;
         }
+
+        sendSettingsToEsp();
       }
     );
-
-    sendSettingsToEsp();
   });
 
   client.on('message', onMqttMessage);
@@ -1101,24 +1298,18 @@ async function start() {
   });
 
   client.on('close', () => {
+    appliedSchedule = null;
     syncEspStatusEvent();
   });
 
-  // Kiem tra timeout heartbeat 2 giay mot lan.
   setInterval(syncEspStatusEvent, 2000);
 
   app.listen(PORT, () => {
-    console.log(
-      `Molly Cloud running on port ${PORT}`
-    );
+    console.log(`Molly Cloud running on port ${PORT}`);
   });
 }
 
 start().catch(err => {
-  console.error(
-    'KHONG DOC DUOC UPSTASH:',
-    err.message
-  );
-
+  console.error('KHONG DOC DUOC UPSTASH:', err.message);
   process.exit(1);
 });
